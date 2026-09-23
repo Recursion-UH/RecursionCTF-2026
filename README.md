@@ -1,4 +1,4 @@
-# Recursion CTF 2025 Challenges
+# Recursion CTF 2026 Challenges
 
 This repository contains the challenges for Recursion CTF 2026.
 
