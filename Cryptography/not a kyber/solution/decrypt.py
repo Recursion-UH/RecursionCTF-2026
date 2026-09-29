@@ -1,7 +1,7 @@
 import ast
 import sys
 
-from src.util import *
+from dist.util import *
 
 from .bruteforce import *
 

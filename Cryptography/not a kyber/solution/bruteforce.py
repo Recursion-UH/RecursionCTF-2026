@@ -4,10 +4,10 @@ import time
 
 import numpy as np
 
-from src.util import *
+from dist.util import *
 
 # Load the settings
-with open('src/key.txt', 'r') as f:
+with open('dist/key.txt', 'r') as f:
     lines = f.readlines()
     grid = ast.literal_eval(lines[0].split('=', 1)[1].strip())
     target = ast.literal_eval(lines[1].split('=', 1)[1].strip())
