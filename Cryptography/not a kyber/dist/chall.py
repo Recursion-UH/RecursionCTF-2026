@@ -11,7 +11,7 @@ from util import *
 # per-message framing tag: hides payload length / structure
 TAG = bytes.fromhex("000000000000000000000404523c095c1b18550641000e5812382c02550946073350311336451c000a5b44162c00")
 
-
+# :3
 def frame(data):
     assert len(data) <= len(TAG)
     return bytes(b ^ TAG[i] for i, b in enumerate(data))
@@ -54,7 +54,6 @@ def generate(modulus, fold):
     return (matrix, tag, hidden)
 
 
-# :3
 def pre_encrypt(msg = ""):
     if msg == "":
         msg = input("[ENC] Enter secret message: ")
