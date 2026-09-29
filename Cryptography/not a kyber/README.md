@@ -15,4 +15,4 @@ Easy
 `RECURSION{DIAMOND--DIAMONDD___OHMYDIAMOND--_____itS-LatTice}`
 
 ## Deployment
-no needs = [[1, -1, -1, -1, 0, 0, 1, -1, 1, 1, -1, 0], [-1, 0, -1, -1, 1, -1, 0, 0, 1, 1, -1, 0]]
+no needs
