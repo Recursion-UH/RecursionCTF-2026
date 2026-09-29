@@ -29,8 +29,8 @@ def generate(modulus, fold):
             row.append(reduced_poly)
         matrix.append(row)
 
-    hidden_raw = [cbd(random_poly_size) for _ in range(rank)]
-    e_raw = [cbd(random_poly_size) for _ in range(rank)]
+    hidden_raw = [np.random.randint(0, 2, size=random_poly_size).tolist() for _ in range(rank)]
+    e_raw = [np.random.randint(0, 2, size=random_poly_size).tolist() for _ in range(rank)]
 
     hidden = polymod(hidden_raw, fold)
     e = polymod(e_raw, fold)
