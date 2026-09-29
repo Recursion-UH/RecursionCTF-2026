@@ -6,10 +6,6 @@ modulus = 7981
 fold = [1] + [0] * (degree-1) + [1] 
 
 # Just Some Utility functions
-def cbd(n, eta=2):
-    """Centered binomial sample: n coefficients in [-eta, eta]."""
-    return np.random.randint(0, 2, size=n).tolist()
-
 def multiply(a, b):
     prod = [0] * (len(a) + len(b) - 1)
     for i, ca in enumerate(a):

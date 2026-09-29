@@ -82,10 +82,9 @@ def encryption(grid, target, width, fold, msg):
         if len(chunk) < degree:
             chunk = chunk + [0] * (degree - len(chunk))
 
-        # CBD(eta = 2)
-        r = [cbd(degree) for _ in range(width)]
-        e1 = [cbd(degree) for _ in range(width)]
-        e2 = cbd(degree)
+        r = np.random.randint(0, 2, size=degree).tolist()
+        e1 = np.random.randint(0, 2, size=degree).tolist()
+        e2 = np.random.randint(0, 2, size=degree).tolist()
 
         grid_transpose = [[grid[j][i] for j in range(width)] for i in range(width)]
 
