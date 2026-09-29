@@ -12,7 +12,7 @@ Easy
 `crypto`, `cry`
 
 ## Flag
-`RECURSION{DIAMOND!!!DIAMONDD!?!?OHMYDIAMOND!!!....__1tS_L@Tt!C3}`
+`RECURSION{DIAMOND--DIAMONDD___OHMYDIAMOND--_____itS-LatTice}`
 
 ## Deployment
-no need
+no needs = [[1, -1, -1, -1, 0, 0, 1, -1, 1, 1, -1, 0], [-1, 0, -1, -1, 1, -1, 0, 0, 1, 1, -1, 0]]
