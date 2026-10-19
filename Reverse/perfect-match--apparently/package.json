@@ -1,0 +1,23 @@
+{
+  "name": "pma",
+  "version": "1.4.2",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "pma": "src/tui/main.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test src/tui"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "^4.0.5",
+    "@opentui/core": "^0.5.17",
+    "effect": "^4.0.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.3",
+    "@types/node": "^26.6.4",
+    "typescript": "^7.0.2"
+  }
+}

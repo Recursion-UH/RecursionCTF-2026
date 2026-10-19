@@ -1,0 +1,50 @@
+python := env("PYTHON", "python3")
+os := os()
+cpu := if arch() == "aarch64" { "arm64" } else if arch() == "x86_64" { "x64" } else { arch() }
+cxx := env("CXX", "c++")
+cc := env("CC", "cc")
+napi_include := env("NAPI_INCLUDE", if os == "macos" { "/opt/homebrew/include/node" } else { "/usr/include/node" })
+target_os := if os == "macos" { "darwin" } else { os }
+bun_target := "bun-" + target_os + "-" + cpu
+native_flags := if os == "macos" { "-undefined dynamic_lookup" } else { "-ldl -Wl,--exclude-libs,ALL" }
+strip_flags := if os == "macos" { "-x" } else { "--strip-unneeded" }
+sodium_cflags := `pkg-config --cflags libsodium`
+sodium_lib := `pkg-config --variable=libdir libsodium` + "/libsodium.a"
+
+native_src := "src/native/challenge.cpp src/native/crypto.cpp src/native/entitlement.cpp src/native/archive.cpp"
+
+binary := "pma"
+game := binary + ".bin"
+
+default: build
+
+docker:
+    #!/usr/bin/env bash
+    rm -f dist/*
+    docker buildx build --platform linux/amd64 --output type=local,dest=dist .
+    cd dist
+    old=$(ls -A .)
+    zip -qr dist.zip *
+    rm -rf $old
+
+build: pack gen
+
+native:
+    mkdir -p dist
+    {{ cxx }} -std=c++20 -shared -fPIC -Os -fvisibility=hidden {{ sodium_cflags }} -I{{ napi_include }} -Isrc/native -o dist/challenge.node {{ native_src }} "{{ sodium_lib }}" -pthread {{ native_flags }}
+    strip {{ strip_flags }} dist/challenge.node
+
+exe:
+    bun install --frozen-lockfile
+    bun build --compile --target={{ bun_target }} --outfile dist/{{ game }} src/tui/main.ts
+    # Without this codesign step macOS kills the binary at launch, before main().
+    {{ if os == "macos" { "codesign --sign - --force dist/" + game } else { "true" } }}
+
+pack: native exe
+    {{ cc }} -O2 -Wall -Wextra -Wno-unused-parameter -o src/tools/launcher src/tools/launcher.c
+    {{ python }} src/tools/pack.py src/tools/launcher dist/{{ game }} dist/challenge.node dist/{{ binary }}
+    rm -f src/tools/launcher dist/challenge.node dist/pma.bin
+
+[working-directory('dist')]
+gen:
+    {{ python }} ../src/tools/generate.py
