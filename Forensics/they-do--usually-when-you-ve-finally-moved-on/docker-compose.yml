@@ -1,0 +1,10 @@
+name: they-do--usually-when-you-ve-finally-moved-on
+
+services:
+  challenge:
+    build: ./src/challenge
+    environment:
+      FLAG: ${FLAG:-RECURSION{Aft3r_all_th1s_t1m3?___Alw4ys,}}
+    ports:
+      - "61046:1337"
+    restart: unless-stopped
