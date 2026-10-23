@@ -1,0 +1,11 @@
+services:
+  not-a-crypto-pwn:
+    build: ./src
+    restart: always
+    ports:
+      - 127.0.0.1:6767:1337
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
