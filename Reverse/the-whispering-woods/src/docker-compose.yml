@@ -1,0 +1,11 @@
+services:
+  the-whispering-woods:
+    build: .
+    ports:
+      - "1337:1337"
+    volumes:
+      - ./flag.txt:/app/flag.txt:ro
+    read_only: true
+    pids_limit: 128
+    mem_limit: 128m
+    restart: unless-stopped

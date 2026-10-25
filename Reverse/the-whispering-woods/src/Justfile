@@ -1,0 +1,28 @@
+# run these from the src/ directory
+set shell := ["bash", "-cu"]
+
+default: test
+
+# generate blobs.h (seed phrase + keywords, masked)
+gen:
+    python3 gen_blobs.py
+
+# local dev build -> ../dist/chall
+build: gen
+    gcc -O2 -s -fno-ident -fvisibility=hidden -Wall -Wextra -o ../dist/chall chall.c
+
+# run the reference solver against ../dist/chall
+test: build
+    bash ../solution/test.sh ../dist/chall
+
+# build the binary inside Docker (same toolchain as the server) and copy it to ../dist/
+dist:
+    docker build --target build -t the-whispering-woods-build .
+    id=$(docker create the-whispering-woods-build) && docker cp "$id:/src/chall" ../dist/chall && docker rm "$id"
+
+# serve on port 1337 (needs ./flag.txt)
+up:
+    docker compose up --build
+
+clean:
+    rm -f ../dist/chall blobs.h
