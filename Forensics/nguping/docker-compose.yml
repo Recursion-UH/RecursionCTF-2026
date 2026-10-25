@@ -1,0 +1,10 @@
+name: nguping
+
+services:
+  challenge:
+    build: ./src/challenge
+    environment:
+      FLAG: ${FLAG:-RECURSION{after_everything_you_put_me_through_i_somehow_still_believe_in_you}}
+    ports:
+      - "61047:1337"
+    restart: unless-stopped
