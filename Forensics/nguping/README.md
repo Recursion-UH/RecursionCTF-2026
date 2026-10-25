@@ -16,7 +16,7 @@ Medium
 
 ## Flag
 
-`RECURSION{go0&_9am3!}`
+`RECURSION{after_everything_you_put_me_through_i_somehow_still_believe_in_you}`
 
 ## Deployment
 
