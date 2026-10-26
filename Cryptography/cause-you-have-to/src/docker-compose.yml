@@ -1,0 +1,8 @@
+version: "3.8"
+services:
+  cause-you-have-to:
+    restart: unless-stopped
+    build: .
+    ports:
+        - "14000:14000"
+        
