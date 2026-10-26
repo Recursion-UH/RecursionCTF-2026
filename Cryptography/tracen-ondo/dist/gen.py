@@ -3,8 +3,8 @@ import random
 FLAG = b"RECURSION{fake_flag}"
 SEED = random.getrandbits(64)
 
-A = 6364136223846793005
-C = 1442695040888963407
+A = 17796740383821397977
+C = 6010804443226993391
 M = 2**64
 
 def keystream(seed, n):
