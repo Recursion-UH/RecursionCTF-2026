@@ -12,11 +12,11 @@ answers = {
     'Which cipher encrypts the stager chunks?': 'AES-256-CBC',
     'Which hidden directory holds the reassembled stager?': '.DsM76',
     'What filename is the reassembled stager written as?': 'c9K1sd.bin',
-    'Which bitmap resource file hides the third stage?': 'Btlj.bmp',
+    'Which bitmap resource file name hides?': 'Btlj.bmp',
     'What are the hex contents of the .syncstate file? (Format: hex)': 'a57d30c606f47457ab963ec38b9b9e8a',
     'What is the name of the file the WeatherStation launcher installs itself as?': 'stationsync',
     'Which LaunchAgent label does the implant install for persistence?': 'com.apple.softwareupdate',
-    'What hardware id (hwid) does the implant check in with? (Format: hex)': '290f6adccd830bae66f6f34495611cb275bcff8f88e822d52f656f2048df4a8e',
+    'What hardware id does the implant check in with? (Format: hex)': '290f6adccd830bae66f6f34495611cb275bcff8f88e822d52f656f2048df4a8e',
     'What was the first command the operator sent to the implant?': 'list',
     'How many task versions did the operator push to the implant?': '11',
     'What task key encrypts task 1.0.10? (Format: base64)': 'CVrNNG7aB/HSexv3uCpJwSObBnw2H9jbprMsY56kOho=',
@@ -25,7 +25,7 @@ answers = {
     'What encryption key protects the enc file? (Format: base64)': 'GcKYo/KjkzBVU2e9y9YpGOCmeVzlQ1DklWSQfOUVqKU=',
 }
 normalizers: dict[str, Callable[[str], str]] = {
-    'Which bitmap resource file hides the third stage?': lambda x: {
+    'Which bitmap resource file name hides?': lambda x: {
         'weatherstation.btlj.bmp': 'btlj.bmp',
     }.get(x.lower(), x),
     'Which cipher encrypts the stager chunks?': lambda x: {
@@ -41,11 +41,11 @@ case_insensitive_questions = [
     'Which cipher encrypts the stager chunks?',
     'Which hidden directory holds the reassembled stager?',
     'What filename is the reassembled stager written as?',
-    'Which bitmap resource file hides the third stage?',
+    'Which bitmap resource file name hides?',
     'What are the hex contents of the .syncstate file? (Format: hex)',
     'What is the name of the file the WeatherStation launcher installs itself as?',
     'Which LaunchAgent label does the implant install for persistence?',
-    'What hardware id (hwid) does the implant check in with? (Format: hex)',
+    'What hardware id does the implant check in with? (Format: hex)',
     'What was the first command the operator sent to the implant?',
     'Which NuGet package id does the implant publish its check-in under?',
     'What content did the attacker extract from the enc file?',
