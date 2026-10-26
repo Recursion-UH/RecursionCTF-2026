@@ -1,0 +1,7 @@
+# build artifact
+src/chiyonotes
+dist/chiyonotes
+
+# flag asli -- JANGAN pernah commit, dist/flag.txt yg ke-commit harus placeholder
+flag.real.txt
+*.real.txt

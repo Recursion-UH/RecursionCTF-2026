@@ -1,0 +1,27 @@
+# Shortcut command buat chall Chiyonotes.
+# Pakai `just <recipe>`, misal: just build
+
+# Compile binary dari src/ terus copy ke dist/
+build:
+    cd src && make dist
+
+# Build + jalanin container lokal di port 1337 (pake flag placeholder di dist/flag.txt)
+up:
+    cd dist && docker compose up --build -d
+
+# Matiin container lokal
+down:
+    cd dist && docker compose down
+
+# Solve lokal (langsung exec binary, tanpa docker) -- buat sanity-check cepat
+solve-local:
+    cd solution && python3 solve.py
+
+# Solve ke service yang lagi jalan di port 1337
+solve-remote:
+    cd solution && python3 solve.py 127.0.0.1 1337
+
+# Bersih-bersih hasil build
+clean:
+    cd src && make clean
+    rm -f dist/chiyonotes
