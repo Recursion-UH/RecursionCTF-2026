@@ -22,4 +22,4 @@ Medium
 
 ## Deployment
 
-Explain how to deploy the challenge.
+Gak perlu wkwk.
