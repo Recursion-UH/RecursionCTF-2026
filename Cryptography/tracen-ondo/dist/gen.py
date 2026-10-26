@@ -1,13 +1,17 @@
 import random
 
 FLAG = b"RECURSION{fake_flag}"
-SEED = random.randrange(2**24)  
+SEED = random.getrandbits(64)
+
+A = 6364136223846793005
+C = 1442695040888963407
+M = 2**64
 
 def keystream(seed, n):
     s, out = seed, []
     for _ in range(n):
-        s = (1664525 * s + 1013904223) % 2**32
-        out.append((s >> 16) & 0xFF)
+        s = (A * s + C) % M
+        out.append((s >> 56) & 0xFF)
     return bytes(out)
 
 def to_bits(b):
@@ -19,9 +23,7 @@ def syl(bits, zero, ones):
 ks = keystream(SEED, len(FLAG))
 ct = bytes(a ^ b for a, b in zip(FLAG, ks))
 
-# layer A: deterministic
 stage_a = syl(to_bits(ct), "do", ["sun_no"])
-# layer B: noisy homophones
 stage_b = syl(to_bits(stage_a.encode()), "u", ["ma", "nma"])
 
-open("test.txt", "w").write(stage_b)
+open("ondo.txt", "w").write(stage_b)

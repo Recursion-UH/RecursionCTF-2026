@@ -18,7 +18,7 @@ Medium
 
 ## Flag
 
-`RECURSION{dododododo-sun_no do--sun_no??}`
+`RECURSION{me-cchakkuccha_me-cchakkuccha_yo--isayoisa_yo--isayoisa}`
 
 ## Deployment
 
