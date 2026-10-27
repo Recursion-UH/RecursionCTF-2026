@@ -18,7 +18,7 @@ answers = {
     'What cipher specification does the LUKS2 header declare?':
         'aes-xts-plain64',
     'What is the SHA-256 of the recovered 64-byte LUKS master key? (lowercase hex)':
-        '98e95dc04f3a371b90b544170381a3957de240a795e60b1eeb1fa9bcac1a3018',
+        '7b7ace68019e5317441569668aa411481188471572f888c6b5f1bfa40b029d53',
     'From which IP address did the attacker reach the Flask debugger?':
         '192.168.64.42',
     'Which Werkzeug endpoint did the attacker abuse to gain RCE as alice?':
