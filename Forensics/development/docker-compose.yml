@@ -1,0 +1,10 @@
+name: nguping
+
+services:
+  challenge:
+    build: ./src/challenge
+    environment:
+      FLAG: ${FLAG:-RECURSION{gg_3z_thank5_ud4h_mamp1r!_4n74iiiii!!!}}
+    ports:
+      - "61047:1337"
+    restart: unless-stopped
