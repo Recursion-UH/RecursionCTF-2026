@@ -6,13 +6,17 @@ Mesin kopi dari Manhattan itu ternyata kembali. Bukan karena ia berhasil kabur d
 
 Kabel-kabelnya ditarik ulang, takarannya dirombak, dan resep lama yang dulu sempat bocor kini tidak lagi berguna. Mesinnya masih berbau kopi yang sama, tapi urutan di dalamnya sudah bukan yang dulu. Konon, hanya mereka yang benar-benar membaca ulang jalur kabelnya yang akan kebagian secangkir espresso, lengkap dengan secarik kertas di bawah cangkirnya.
 
-Fun Fact: Chall ini pernah digunakan untuk Seleksi ICCUH sebelumnya, cuman dikerja ulang agar mengikuti standar nasional wkwk
+Fun Fact: Chall ini pernah digunakan untuk Seleksi ICC-UH sebelumnya, cuman dikerja ulang agar mengikuti standar nasional wkwk
 
-by `MisoNatsu`
+by `misonatsu`
 
 ## Difficulty
 
 Easy
+
+## Tags
+
+`reverse engineering`, `elf`
 
 ## Flag
 
@@ -25,3 +29,7 @@ Easy
   Windows: `x86_64-w64-mingw32-gcc -O1 -s -o mesin_kopi.exe mesin_kopi.c`
 - Intended path: (1) invert the chained rolling state for the 16-char recipe, (2) the second prompt's answer depends on the stage-1 input, (3) the flag key stream is seeded from a hash of both inputs.
 - Secrets/flag are set in `gen.py`; rerun it to regenerate the C file.
+
+## Deployment
+
+No need
