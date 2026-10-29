@@ -3,7 +3,7 @@
 ## Description
 free llm here, cannot use it to solve CTF challs though
 
-client dan server merupakan binary berbasis rust yang stripped. Untuk membantu langkah awal, silakan mencari tau cara client and server berkomunikasi terlebih dahulu 
+client merupakan binary berbasis rust, server berbasis c++. Untuk membantu langkah awal, silakan mencari tau cara client and server berkomunikasi terlebih dahulu. Tidak ada ekspektasi bug di client
 
 Sebagian besar kode chall ini ditulis menggunakan AI
 

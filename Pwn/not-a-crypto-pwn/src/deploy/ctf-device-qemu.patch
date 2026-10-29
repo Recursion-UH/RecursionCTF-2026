@@ -1,0 +1,377 @@
+diff --git a/hw/i386/pc.c b/hw/i386/pc.c
+index f064aa2b3e..5b469acc73 100644
+--- a/hw/i386/pc.c
++++ b/hw/i386/pc.c
+@@ -64,6 +64,7 @@
+ #include "hw/i386/kvm/xen_xenstore.h"
+ #include "hw/mem/memory-device.h"
+ #include "hw/mem/sp-mem.h"
++#include "hw/misc/ctfdev.h"
+ #include "e820_memory_layout.h"
+ #include "trace.h"
+ #include "sev.h"
+@@ -815,6 +816,15 @@ void pc_memory_init(PCMachineState *pcms,
+         e820_add_entry(pcms->sgx_epc.base, pcms->sgx_epc.size, E820_RESERVED);
+     }
+ 
++#ifdef CONFIG_CTFDEV
++    /*
++     * The ctfdev MMIO device (hw/misc/ctfdev.c) maps itself at CTFDEV_BASE,
++     * outside RAM. Advertise it as reserved so the guest never treats it as
++     * usable memory.
++     */
++    e820_add_entry(CTFDEV_BASE, CTFDEV_SIZE, E820_RESERVED);
++#endif
++
+     if (!pcmc->has_reserved_memory &&
+         (machine->ram_slots ||
+          (machine->maxram_size > machine->ram_size))) {
+@@ -1696,6 +1706,13 @@ static void pc_machine_class_init(ObjectClass *oc, const void *data)
+     pcmc->isa_bios_alias = true;
+     pcmc->kvmclock_create_always = true;
+     x86mc->apic_xrupt_override = true;
++#ifdef CONFIG_CTFDEV
++    /*
++     * Allow the ctfdev MMIO device to be created with -device. It is a sysbus
++     * device, which the machine must explicitly permit.
++     */
++    machine_class_allow_dynamic_sysbus_dev(mc, TYPE_CTFDEV);
++#endif
+     assert(!mc->get_hotplug_handler);
+     mc->get_hotplug_handler = pc_get_hotplug_handler;
+     mc->auto_enable_numa_with_memhp = true;
+diff --git a/hw/misc/Kconfig b/hw/misc/Kconfig
+index 1543ee6653..462eed39fb 100644
+--- a/hw/misc/Kconfig
++++ b/hw/misc/Kconfig
+@@ -35,6 +35,11 @@ config EDU
+     default y if TEST_DEVICES
+     depends on PCI && MSI_NONBROKEN
+ 
++config CTFDEV
++    bool
++    default y
++    depends on PC
++
+ config I2C_ECHO
+     bool
+     default y if TEST_DEVICES
+diff --git a/hw/misc/ctfdev.c b/hw/misc/ctfdev.c
+new file mode 100644
+index 0000000000..59eef2574d
+--- /dev/null
++++ b/hw/misc/ctfdev.c
+@@ -0,0 +1,270 @@
++/*
++ * QEMU CTF MMIO device
++ *
++ * A small sysbus MMIO device for a CTF challenge:
++ *
++ *   - The guest kernel writes a 16-byte AES key into it (write-only). The key
++ *     is consumed exactly once: as soon as all 16 bytes have been written it is
++ *     frozen and any further key write is ignored.
++ *   - Each readout is started by a write to RIDX; the device then re-encrypts
++ *     the host-side flag file with a fresh random IV and stores
++ *     IV || AES-128-CBC(PKCS#7-padded flag). Every readout therefore returns a
++ *     different ciphertext for the same key.
++ *   - The key is never readable back.
++ *
++ * The device maps itself at CTFDEV_BASE (see include/hw/misc/ctfdev.h) so it can
++ * be instantiated directly with:
++ *
++ *     -device ctfdev,flagfile=/path/to/flag.txt
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 or later.
++ */
++
++#include "qemu/osdep.h"
++#include "hw/core/sysbus.h"
++#include "hw/core/qdev-properties.h"
++#include "hw/misc/ctfdev.h"
++#include "qemu/error-report.h"
++#include "qemu/log.h"
++#include "qemu/module.h"
++#include "qemu/guest-random.h"
++#include "crypto/aes.h"
++
++/* Register offsets (all little-endian, packed, no gaps) */
++#define CTFDEV_REG_ID       0x00   /* RO: magic                                   */
++#define CTFDEV_REG_STATUS   0x04   /* RO: bit0 = KEY_LOADED, bit1 = READY         */
++#define CTFDEV_REG_KEY_DATA 0x08   /* WO: write key bytes; auto-advance; freeze   */
++#define CTFDEV_REG_LEN      0x0c   /* RO: length of IV || ciphertext              */
++#define CTFDEV_REG_RIDX     0x10   /* RW: write = re-encrypt + set read index      */
++#define CTFDEV_REG_DATA     0x14   /* RO: read byte(s) at RIDX, auto-advance       */
++
++#define CTFDEV_MAGIC        0x21465443u  /* "CTF!" in little-endian memory */
++#define CTFDEV_STATUS_KEY_LOADED 0x1u
++#define CTFDEV_STATUS_READY      0x2u
++
++#define CTFDEV_KEY_LEN      16
++#define CTFDEV_IV_LEN       16
++#define CTFDEV_OUT_MAX      0x80                        /* IV + ciphertext <= 128 */
++#define CTFDEV_FLAG_MAX     (CTFDEV_OUT_MAX - CTFDEV_IV_LEN - 1)  /* 111 bytes  */
++
++OBJECT_DECLARE_SIMPLE_TYPE(CtfDevState, CTFDEV)
++
++struct CtfDevState {
++    /*< private >*/
++    SysBusDevice parent_obj;
++    /*< public >*/
++
++    MemoryRegion mmio;
++    char *flagfile;
++
++    uint8_t key[CTFDEV_KEY_LEN];
++    uint32_t key_idx;
++    bool key_loaded;                /* key consumed once; frozen at 16 bytes */
++
++    uint8_t out[CTFDEV_OUT_MAX];    /* IV || ciphertext */
++    uint32_t out_len;
++    uint32_t ridx;
++    bool have_ct;                   /* set once at least one encryption ran */
++};
++
++/*
++ * Read the host flag file, encrypt it with the latched key using AES-128-CBC
++ * with a fresh random IV, and store IV || ciphertext in s->out.
++ *
++ * Called once per readout (on every RIDX write), so the ciphertext is
++ * regenerated each time while the key stays fixed. A failure to read the flag
++ * leaves s->out_len == 0 and s->have_ct == false.
++ */
++static void ctfdev_encrypt(CtfDevState *s)
++{
++    uint8_t flag[CTFDEV_FLAG_MAX];
++    uint8_t pt[CTFDEV_OUT_MAX];
++    uint8_t iv[CTFDEV_IV_LEN];
++    uint8_t prev[CTFDEV_IV_LEN];
++    uint8_t blk[16];
++    struct aes_key_st aeskey;
++    FILE *f;
++    size_t flen, padded, off, i;
++
++    s->out_len = 0;
++    s->ridx = 0;
++    s->have_ct = false;
++
++    f = fopen(s->flagfile, "rb");
++    if (!f) {
++        qemu_log_mask(LOG_GUEST_ERROR, "%s: cannot open flag file '%s'\n",
++                      TYPE_CTFDEV, s->flagfile ? s->flagfile : "(null)");
++        return;
++    }
++    flen = fread(flag, 1, sizeof(flag), f);
++    fclose(f);
++
++    /* PKCS#7 padding (always at least one byte, up to a full block) */
++    padded = (flen + 1 + (AES_BLOCK_SIZE - 1)) & ~(size_t)(AES_BLOCK_SIZE - 1);
++    memcpy(pt, flag, flen);
++    memset(pt + flen, (int)(padded - flen), padded - flen);
++
++    qemu_guest_getrandom_nofail(iv, sizeof(iv));
++    AES_set_encrypt_key(s->key, 128, &aeskey);
++
++    memcpy(s->out, iv, sizeof(iv));
++    memcpy(prev, iv, sizeof(iv));
++
++    for (off = 0; off < padded; off += AES_BLOCK_SIZE) {
++        for (i = 0; i < AES_BLOCK_SIZE; i++) {
++            blk[i] = pt[off + i] ^ prev[i];
++        }
++        AES_encrypt(blk, s->out + CTFDEV_IV_LEN + off, &aeskey);
++        memcpy(prev, s->out + CTFDEV_IV_LEN + off, AES_BLOCK_SIZE);
++    }
++
++    s->out_len = CTFDEV_IV_LEN + padded;
++    s->have_ct = true;
++}
++
++static uint64_t ctfdev_mmio_read(void *opaque, hwaddr addr, unsigned size)
++{
++    CtfDevState *s = opaque;
++
++    switch (addr) {
++    case CTFDEV_REG_ID:
++        return CTFDEV_MAGIC;
++    case CTFDEV_REG_STATUS: {
++        uint32_t status = 0;
++
++        if (s->key_loaded) {
++            status |= CTFDEV_STATUS_KEY_LOADED;
++        }
++        if (s->have_ct) {
++            status |= CTFDEV_STATUS_READY;
++        }
++        return status;
++    }
++    case CTFDEV_REG_KEY_DATA:
++        return 0;                       /* write-only */
++    case CTFDEV_REG_LEN:
++        return s->out_len;
++    case CTFDEV_REG_RIDX:
++        return s->ridx;
++    case CTFDEV_REG_DATA: {
++        uint32_t v = 0;
++        unsigned i;
++
++        if (s->ridx >= s->out_len) {
++            return 0;
++        }
++        if (size == 1) {
++            return s->out[s->ridx++];
++        }
++        for (i = 0; i < size && s->ridx < s->out_len; i++) {
++            v |= (uint32_t)s->out[s->ridx++] << (8 * i);
++        }
++        return v;
++    }
++    default:
++        return 0;
++    }
++}
++
++static void ctfdev_mmio_write(void *opaque, hwaddr addr, uint64_t val,
++                              unsigned size)
++{
++    CtfDevState *s = opaque;
++    unsigned i;
++
++    switch (addr) {
++    case CTFDEV_REG_KEY_DATA:
++        if (s->key_loaded) {
++            break;                      /* key already consumed */
++        }
++        for (i = 0; i < size; i++) {
++            if (s->key_idx + i < CTFDEV_KEY_LEN) {
++                s->key[s->key_idx + i] = (val >> (8 * i)) & 0xff;
++            }
++        }
++        s->key_idx = MIN(s->key_idx + size, (uint32_t)CTFDEV_KEY_LEN);
++        if (s->key_idx >= CTFDEV_KEY_LEN) {
++            s->key_loaded = true;       /* all 16 bytes in: freeze the key */
++        }
++        break;
++    case CTFDEV_REG_RIDX:
++        if (s->key_loaded) {
++            ctfdev_encrypt(s);          /* fresh IV + ciphertext per readout */
++        }
++        s->ridx = MIN((uint32_t)val, s->out_len);
++        break;
++    default:
++        break;
++    }
++}
++
++static const MemoryRegionOps ctfdev_mmio_ops = {
++    .read = ctfdev_mmio_read,
++    .write = ctfdev_mmio_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = {
++        .min_access_size = 1,
++        .max_access_size = 4,
++    },
++    .impl = {
++        .min_access_size = 1,
++        .max_access_size = 4,
++    },
++};
++
++static void ctfdev_realize(DeviceState *dev, Error **errp)
++{
++    CtfDevState *s = CTFDEV(dev);
++
++    if (!s->flagfile) {
++        s->flagfile = g_strdup("flag.txt");
++    }
++
++    s->key_loaded = false;
++    s->key_idx = 0;
++    s->out_len = 0;
++    s->ridx = 0;
++    s->have_ct = false;
++    memset(s->key, 0, sizeof(s->key));
++
++    memory_region_init_io(&s->mmio, OBJECT(s), &ctfdev_mmio_ops, s,
++                          TYPE_CTFDEV, CTFDEV_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mmio);
++
++    /*
++     * The device has a fixed address and maps itself, so it can be added with
++     * a plain -device ctfdev,... without any board changes.
++     */
++    sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, CTFDEV_BASE);
++}
++
++static const Property ctfdev_properties[] = {
++    DEFINE_PROP_STRING("flagfile", CtfDevState, flagfile),
++};
++
++static void ctfdev_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->realize = ctfdev_realize;
++    dc->desc = "CTF MMIO device";
++    set_bit(DEVICE_CATEGORY_MISC, dc->categories);
++    device_class_set_props(dc, ctfdev_properties);
++    /* sysbus devices are not user-creatable by default; ours self-maps. */
++    dc->user_creatable = true;
++}
++
++static const TypeInfo ctfdev_info = {
++    .name          = TYPE_CTFDEV,
++    .parent        = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(CtfDevState),
++    .class_init    = ctfdev_class_init,
++};
++
++static void ctfdev_register_types(void)
++{
++    type_register_static(&ctfdev_info);
++}
++
++type_init(ctfdev_register_types)
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 23265f6035..cfa9a0a0c6 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -1,5 +1,6 @@
+ system_ss.add(when: 'CONFIG_APPLESMC', if_true: files('applesmc.c'))
+ system_ss.add(when: 'CONFIG_EDU', if_true: files('edu.c'))
++system_ss.add(when: 'CONFIG_CTFDEV', if_true: files('ctfdev.c'))
+ system_ss.add(when: 'CONFIG_FW_CFG_DMA', if_true: files('vmcoreinfo.c'))
+ system_ss.add(when: 'CONFIG_ISA_DEBUG', if_true: files('debugexit.c'))
+ system_ss.add(when: 'CONFIG_ISA_TESTDEV', if_true: files('pc-testdev.c'))
+diff --git a/include/hw/misc/ctfdev.h b/include/hw/misc/ctfdev.h
+new file mode 100644
+index 0000000000..7324e1277d
+--- /dev/null
++++ b/include/hw/misc/ctfdev.h
+@@ -0,0 +1,26 @@
++/*
++ * CTF MMIO device - shared definitions
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 or later.
++ */
++
++#ifndef HW_MISC_CTFDEV_H
++#define HW_MISC_CTFDEV_H
++
++#include "exec/hwaddr.h"
++
++#define TYPE_CTFDEV "ctfdev"
++
++/*
++ * Fixed guest-physical address. 0xfed20000 sits outside the 32-bit PCI MMIO
++ * window (which ends at IO_APIC_DEFAULT_ADDRESS - 1 == 0xfebfffff on the pc
++ * machine), above the IOAPIC (0xfec00000) and below the LAPIC (0xfee00000),
++ * in the gap between HPET (0xfed00000, len 0x400) and the LAPIC.
++ *
++ * hw/i386/pc.c reserves this range in the e820 table (E820_RESERVED).
++ */
++#define CTFDEV_BASE 0xfed20000ULL
++#define CTFDEV_SIZE 0x1000
++
++#endif /* HW_MISC_CTFDEV_H */
