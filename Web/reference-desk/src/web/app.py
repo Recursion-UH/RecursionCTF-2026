@@ -137,6 +137,7 @@ def submit():
         f"""<h1>Report queued</h1>
 <p>Report ID: <code>{report_id}</code></p>
 <p><a href="/reports/{report_id}">Check the reviewer status</a>.</p>
+<p class="muted">Reviewer client source: <a href="/review-client.js">/review-client.js</a></p>
 <p><a href="/">Submit another report</a></p>""",
     ), 201
 
@@ -212,6 +213,7 @@ def report_status(report_id):
 <p>ID: <code>{report_id}</code></p>
 <p>Status: <strong>{html.escape(item["status"])}</strong></p>
 <p>Only the submission status is shown here.</p>
+<p class="muted">Reviewer client source: <a href="/review-client.js">/review-client.js</a></p>
 <p><a href="/">Back</a></p>""",
     )
 

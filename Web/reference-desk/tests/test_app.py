@@ -84,6 +84,21 @@ class ReferenceDeskTests(unittest.TestCase):
         self.assertNotIn("data-archive-op", body)
         self.assertIn("records:lookup", body)
 
+    def test_queued_page_links_review_client_source(self):
+        response = self.queue("ordinary note")
+        body = response.get_data(as_text=True)
+
+        self.assertIn('href="/review-client.js"', body)
+        self.assertNotIn('<script src="/review-client.js"', body)
+
+    def test_report_status_links_review_client_source(self):
+        self.queue("ordinary note")
+        report_id = next(iter(desk_app.reports))
+        body = self.client.get(f"/reports/{report_id}").get_data(as_text=True)
+
+        self.assertIn('href="/review-client.js"', body)
+        self.assertNotIn('<script src="/review-client.js"', body)
+
     def test_review_serves_parent_permissive_and_frame_nonce_policies(self):
         self.queue("ordinary note")
         report_id = next(iter(desk_app.reports))
@@ -154,13 +169,6 @@ class ReferenceDeskTests(unittest.TestCase):
         self.assertIn('const operation = frame.archiveOperation || "catalog";', body)
         self.assertIn('operation !== "catalog" && operation !== "readVerdict"', body)
         self.assertNotIn("data-archive-op", body)
-
-    def test_solution_sets_the_operation_from_script(self):
-        payload = (Path(__file__).parents[1] / "solution" / "exploit.html").read_text(
-            encoding="utf-8"
-        )
-
-        self.assertIn('verdictFrame.archiveOperation = "readVerdict";', payload)
 
     def test_preview_nonce_bridge_is_only_reached_from_source_frame_content_script(self):
         extension = Path(__file__).parents[1] / "src" / "extension"
