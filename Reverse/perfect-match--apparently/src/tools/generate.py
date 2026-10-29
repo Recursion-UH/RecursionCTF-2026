@@ -62,7 +62,7 @@ TOSCA = {
     'border': '#143f3c',
 }
 
-FLAG = 'RECURSION{it_s3ems_s0.._but...._s0m3thing_h4s_chang3d}'
+FLAG = 'RECURSION{Ich_finde,_wir_beide_passen_perfekt_zusammen._Denk_nie_was_anderes.}'
 
 CARDS = [
     'City',
