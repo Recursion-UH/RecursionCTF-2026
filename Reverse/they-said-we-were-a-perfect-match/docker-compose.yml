@@ -1,0 +1,16 @@
+name: they-said-we-were-a-perfect-match
+
+services:
+  tswwapm-server:
+    build:
+      context: .
+      dockerfile: src/server/Dockerfile
+    image: tswwapm-server
+    restart: unless-stopped
+    environment:
+      TSWWAPM_FLAG: ${TSWWAPM_FLAG:-RECURSION{Wir_passen_perfekt_zusammen._Glaub_nie_etwas_anderes.}}
+      TSWWAPM_PORT: ${TSWWAPM_PORT:-9101}
+      TSWWAPM_LOG_LEVEL: ${TSWWAPM_LOG_LEVEL:-info}
+      TSWWAPM_MAX_PER_IP: ${TSWWAPM_MAX_PER_IP:-16}
+    ports:
+      - "61038:9101/udp"
