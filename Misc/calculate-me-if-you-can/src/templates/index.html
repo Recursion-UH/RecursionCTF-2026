@@ -170,12 +170,12 @@
             <h2>Calculate Me If You Can</h2>
             <p class="desc">
                 Selesaikan persamaan matematika di bawah ini dalam batas waktu
-                <strong>12 detik</strong>.
+                <strong>10 detik</strong>.
             </p>
 
             <div class="timer-row">
                 <span class="timer-label">Sisa Waktu:</span>
-                <span class="timer-value" id="timer-val">12.0s</span>
+                <span class="timer-value" id="timer-val">10.0s</span>
             </div>
 
             <div class="image-wrapper">
@@ -257,7 +257,7 @@
                         clearInterval(timerInterval);
                         isExpired = true;
                         timerVal.textContent = '0.0s (Timeout)';
-                        showError('Waktu habis (> 15s)! Mengambil soal baru...');
+                        showError('Waktu habis (> 10s)! Mengambil soal baru...');
                         btnSubmit.disabled = true;
 
                         // Ganti soal secara otomatis

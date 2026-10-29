@@ -98,16 +98,15 @@ else:
 
 print(f"[+] Jawaban AI: {ans}")
 
-TARGET_MODE_SECONDS = 7.0
+TARGET_MODE_SECONDS = float(os.getenv("TARGET_MODE_SECONDS", "0.0"))
 elapsed = time.time() - t0
-if elapsed < TARGET_MODE_SECONDS:
+if TARGET_MODE_SECONDS > 0 and elapsed < TARGET_MODE_SECONDS:
     wait_time = TARGET_MODE_SECONDS - elapsed
-    print(f"[*] Menyelaraskan waktu pengerjaan (target modus 7.0s)... menunggu {wait_time:.2f}s")
+    print(f"[*] Menyelaraskan waktu pengerjaan (target modus {TARGET_MODE_SECONDS}s)... menunggu {wait_time:.2f}s")
     time.sleep(wait_time)
 
 print(f"[*] Mengirim jawaban ke server...")
 sub_resp = requests.post(f"{TARGET}/api/submit", json={"session_id": session_id, "answer": ans})
 total_time = time.time() - t0
-print(f"[+] Total waktu: {total_time:.2f}s (Batas: 10.0s | Target modus: 7.0s)")
+print(f"[+] Total waktu: {total_time:.2f}s (Batas: 10.0s)")
 print(f"[+] Response   : {sub_resp.status_code} {sub_resp.text}")
-

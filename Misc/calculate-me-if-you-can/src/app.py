@@ -144,7 +144,7 @@ def submit_answer():
     try:
         # Handle string floats e.g. "42.0" or integer "-15"
         user_val = int(round(float(str(user_answer_raw).strip())))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return jsonify({
             "status": "error",
             "message": f"Invalid number format: '{user_answer_raw}'. Expected an integer."
