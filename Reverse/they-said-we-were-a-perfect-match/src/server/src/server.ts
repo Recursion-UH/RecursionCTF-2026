@@ -1,5 +1,6 @@
 import { Clock, Effect, Match, Option } from "effect";
 import { PacketHandlers } from "./packets/router.ts";
+import { decodeText } from "./protocol/messages.ts";
 import { Puzzles } from "./program/puzzles.ts";
 import { Inactivity } from "./session/inactivity.ts";
 import { Sessions } from "./session/sessions.ts";
@@ -36,10 +37,7 @@ export const runServer = Effect.gen(function* () {
     const left = yield* membership.leave(peer);
     if (left) {
       yield* history
-        .say(
-          left.world,
-          `${Buffer.from(left.name.value).toString()} left the world.`,
-        )
+        .say(left.world, `* ${decodeText(left.name)} left the world.`)
         .pipe(
           Effect.catch((error) =>
             Effect.logWarning("Leave announce failed", error),

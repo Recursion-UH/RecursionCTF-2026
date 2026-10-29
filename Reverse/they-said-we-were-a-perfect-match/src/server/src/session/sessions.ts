@@ -2,8 +2,10 @@ import { randomBytes } from "node:crypto";
 import { Context, Effect, Layer } from "effect";
 import {
   MSG_SESSION,
+  MSG_TEXT,
   NET_CHANNEL_RELIABLE,
   NET_CHANNEL_SNAPSHOT,
+  TextKind,
   type SessionMessage,
 } from "../../../gen/packet.ts";
 import { ServerConfig } from "../config.ts";
@@ -16,16 +18,19 @@ import {
 import type { SessionKeys } from "../protocol/hello.ts";
 import {
   encodeSession,
+  encodeText,
   packetName,
   type CodecError,
 } from "../protocol/messages.ts";
 import { Transport, type PeerId, type TransportError } from "../transport.ts";
 import { BroadcastError, SessionError } from "./errors.ts";
-import { RateLimits, type Admit } from "./rate-limits.ts";
+import { RateLimits, type Admit, type Guard } from "./rate-limits.ts";
 import { SessionRegistry } from "./registry.ts";
 
 export type { BroadcastError, SessionError } from "./errors.ts";
 export type SendError = CodecError | FrameError | SessionError | TransportError;
+
+const DROP: Guard = { _tag: "drop" };
 
 const logPacket = (
   direction: "in" | "out",
@@ -76,6 +81,15 @@ export class Sessions extends Context.Service<
       type: number,
       payload: Uint8Array,
     ) => Effect.Effect<void, SendError>;
+    readonly sendText: (
+      peer: PeerId,
+      kind: TextKind,
+      value: string,
+    ) => Effect.Effect<void, SendError>;
+    readonly sendNotice: (
+      peer: PeerId,
+      value: string,
+    ) => Effect.Effect<void, SendError>;
     readonly broadcast: (
       type: number,
       payload: Uint8Array,
@@ -85,12 +99,12 @@ export class Sessions extends Context.Service<
       type: number,
       payload: Uint8Array,
     ) => Effect.Effect<void, SendError | BroadcastError>;
-    readonly allowBrowse: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowWant: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowInput: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowProof: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowChat: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowEdit: (peer: PeerId) => Effect.Effect<boolean>;
+    readonly allowBrowse: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowWant: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowInput: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowProof: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowChat: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowEdit: (peer: PeerId) => Effect.Effect<Guard>;
     readonly admitFrame: (peer: PeerId) => Effect.Effect<Admit>;
     readonly establishedPeers: Effect.Effect<readonly PeerId[]>;
   }
@@ -241,6 +255,21 @@ export class Sessions extends Context.Service<
         yield* sendOn(id, NET_CHANNEL_SNAPSHOT, type, payload);
       });
 
+      const sendText = Effect.fn("Sessions.sendText")(function* (
+        id: PeerId,
+        kind: TextKind,
+        value: string,
+      ) {
+        yield* send(id, MSG_TEXT, yield* encodeText(kind, value));
+      });
+
+      const sendNotice = Effect.fn("Sessions.sendNotice")(function* (
+        id: PeerId,
+        value: string,
+      ) {
+        yield* sendText(id, TextKind.NOTICE, value);
+      });
+
       const broadcastTo = Effect.fn("Sessions.broadcastTo")(function* (
         targets: Iterable<PeerId>,
         type: number,
@@ -278,7 +307,7 @@ export class Sessions extends Context.Service<
         id: PeerId,
       ) {
         if (!(yield* registry.isEstablished(id))) {
-          return false;
+          return DROP;
         }
 
         return yield* limits.allowBrowse(id);
@@ -286,7 +315,7 @@ export class Sessions extends Context.Service<
 
       const allowWant = Effect.fn("Sessions.allowWant")(function* (id: PeerId) {
         if (!(yield* registry.isEstablished(id))) {
-          return false;
+          return DROP;
         }
 
         return yield* limits.allowWant(id);
@@ -296,7 +325,7 @@ export class Sessions extends Context.Service<
         id: PeerId,
       ) {
         if (!(yield* registry.isEstablished(id))) {
-          return false;
+          return DROP;
         }
 
         return yield* limits.allowInput(id);
@@ -306,7 +335,7 @@ export class Sessions extends Context.Service<
         id: PeerId,
       ) {
         if (!(yield* registry.isEstablished(id))) {
-          return false;
+          return DROP;
         }
 
         return yield* limits.allowProof(id);
@@ -314,7 +343,7 @@ export class Sessions extends Context.Service<
 
       const allowChat = Effect.fn("Sessions.allowChat")(function* (id: PeerId) {
         if (!(yield* registry.isEstablished(id))) {
-          return false;
+          return DROP;
         }
 
         return yield* limits.allowChat(id);
@@ -322,7 +351,7 @@ export class Sessions extends Context.Service<
 
       const allowEdit = Effect.fn("Sessions.allowEdit")(function* (id: PeerId) {
         if (!(yield* registry.isEstablished(id))) {
-          return false;
+          return DROP;
         }
 
         return yield* limits.allowEdit(id);
@@ -343,6 +372,8 @@ export class Sessions extends Context.Service<
         establish,
         send,
         sendUnreliable,
+        sendText,
+        sendNotice,
         broadcast,
         broadcastTo,
         allowBrowse,

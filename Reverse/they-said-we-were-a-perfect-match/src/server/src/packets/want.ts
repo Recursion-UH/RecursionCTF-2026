@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Match } from "effect";
 import { MSG_REGION } from "../../../gen/packet.ts";
 import type { Frame } from "../protocol/frame.ts";
 import { decodeWant, encodeRegion } from "../protocol/messages.ts";
@@ -34,14 +34,22 @@ export class WantHandler extends Context.Service<
           return;
         }
 
-        const code = program.region(request.region);
-        if (!code || !(yield* sessions.allowWant(peer))) {
-          return;
-        }
+        yield* Match.valueTags(yield* sessions.allowWant(peer), {
+          ok: () =>
+            Effect.gen(function* () {
+              yield* inactivity.touch(peer);
 
-        const payload = yield* encodeRegion(request.region, code);
-        yield* sessions.send(peer, MSG_REGION, payload);
-        yield* inactivity.touch(peer);
+              const code = program.region(request.region);
+              if (!code) {
+                return;
+              }
+
+              const payload = yield* encodeRegion(request.region, code);
+              yield* sessions.send(peer, MSG_REGION, payload);
+            }),
+          drop: () => Effect.void,
+          limited: ({ notice }) => sessions.sendNotice(peer, notice),
+        });
       });
 
       return { handle };
