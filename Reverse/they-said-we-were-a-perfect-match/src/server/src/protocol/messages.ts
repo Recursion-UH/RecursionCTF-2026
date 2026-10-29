@@ -55,6 +55,8 @@ const keySize = 32;
 export const PROGRAM_HEADER_SIZE = 14;
 export const PROGRAM_CHUNK_SIZE = FRAME_MAX_PAYLOAD_SIZE - PROGRAM_HEADER_SIZE;
 const REGION_CODE_SIZE = 1024;
+const PLAYER_NAME_MAX_BYTES =
+  PLAYER_NAME_LENGTH + 1 + PLAYER_NAME_SUFFIX_LENGTH;
 
 const packetNames: Readonly<Record<number, string>> = {
   [MSG_HELLO]: "Hello",
@@ -290,7 +292,9 @@ export const encodeSnapshot = Effect.fn("codec.encodeSnapshot")(function* (
     return yield* new CodecError({ message: "Snapshot record count mismatch" });
   }
 
-  const payload = Buffer.alloc(3 + records.length * 6);
+  const payload = Buffer.alloc(
+    3 + records.reduce((size, record) => size + 8 + record.name.length, 0),
+  );
   payload.writeUInt8(self, 0);
   payload.writeUInt16LE(occupied, 1);
   let offset = 3;
@@ -306,7 +310,10 @@ export const encodeSnapshot = Effect.fn("codec.encodeSnapshot")(function* (
       record.facing < 0 ||
       record.facing >= PlayerFacing.COUNT ||
       !Number.isInteger(record.flags) ||
-      (record.flags & ~PlayerFlags.ALIVE) !== 0
+      (record.flags & ~PlayerFlags.ALIVE) !== 0 ||
+      record.name.length !== record.name.value.length ||
+      record.name.length > PLAYER_NAME_MAX_BYTES ||
+      record.name.value.some((byte) => byte < 0x20 || byte > 0x7e)
     ) {
       return yield* new CodecError({ message: "Invalid snapshot record" });
     }
@@ -315,7 +322,9 @@ export const encodeSnapshot = Effect.fn("codec.encodeSnapshot")(function* (
     payload.writeUInt16LE(record.y, offset + 2);
     payload.writeUInt8(record.facing, offset + 4);
     payload.writeUInt8(record.flags, offset + 5);
-    offset += 6;
+    payload.writeUInt16LE(record.name.length, offset + 6);
+    payload.set(record.name.value, offset + 8);
+    offset += 8 + record.name.length;
   }
 
   return payload;

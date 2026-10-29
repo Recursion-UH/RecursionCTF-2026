@@ -4,6 +4,8 @@
 
 A shared island and a door that remembers. Work out what the door wants, open it, and read what waits in the Concordance.
 
+> Hopefully this challenge isn't too fucking difficult.
+
 by `ztz`
 
 ## Difficulty

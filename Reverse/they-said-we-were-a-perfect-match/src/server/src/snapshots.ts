@@ -3,6 +3,7 @@ import { MSG_SNAPSHOT, type SnapshotRecord } from "../../gen/packet.ts";
 import { encodeSnapshot } from "./protocol/messages.ts";
 import { Sessions } from "./session/sessions.ts";
 import type { PeerId } from "./transport.ts";
+import { WorldMembership } from "./world/membership.ts";
 import { Players, type PlayerState } from "./world/players.ts";
 
 const REFRESH_MS = 1000;
@@ -18,6 +19,7 @@ export class Snapshots extends Context.Service<
     Effect.gen(function* () {
       const sessions = yield* Sessions;
       const players = yield* Players;
+      const membership = yield* WorldMembership;
       const lastSent = yield* Ref.make(HashMap.empty<PeerId, number>());
 
       const deliver = Effect.fn("Snapshots.deliver")(function* (
@@ -74,11 +76,13 @@ export class Snapshots extends Context.Service<
           const records: SnapshotRecord[] = [];
           for (const state of group) {
             occupied |= 1 << state.slot;
+            const name = yield* membership.nameOf(state.peer);
             records.push({
               x: state.x,
               y: state.y,
               facing: state.facing,
               flags: state.flags,
+              name: name ?? { length: 0, value: Buffer.alloc(0) },
             });
           }
 

@@ -132,6 +132,7 @@ export interface SnapshotRecord {
   readonly y: number
   readonly facing: PlayerFacing
   readonly flags: PlayerFlags
+  readonly name: Text
 }
 
 export interface RegionMeta {
