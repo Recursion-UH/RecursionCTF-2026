@@ -1,0 +1,11 @@
+services:
+  proto-ai:
+    build: ./src
+    restart: always
+    ports:
+      - 127.0.0.1:6767:8888
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
