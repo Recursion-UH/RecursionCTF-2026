@@ -1,1 +1,1 @@
-RECURSION{test_flag}
+RECURSION{test_flag_successfull}
