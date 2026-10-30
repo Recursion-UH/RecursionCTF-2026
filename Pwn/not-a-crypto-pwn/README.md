@@ -5,6 +5,8 @@ This is not a crypto pwn chall. Its barely a pwn chall tbh.
 
 I mean, you have root AND a way to read the flag... just read it, right...?
 
+Sebagian besar kode chall ini ditulis menggunakan AI
+
 by `zafirr`
 
 ## Difficulty

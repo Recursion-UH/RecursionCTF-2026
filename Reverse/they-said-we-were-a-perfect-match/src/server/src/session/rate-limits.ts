@@ -41,6 +41,18 @@ export type Admit =
   | { readonly _tag: "drop" }
   | { readonly _tag: "kick" };
 
+export type Guard =
+  | { readonly _tag: "ok" }
+  | { readonly _tag: "drop" }
+  | { readonly _tag: "limited"; readonly notice: string };
+
+const CHAT_LIMITED_NOTICE = "Two messages a second at most.";
+const PROOF_LIMITED_NOTICE = "The door takes two proofs a second.";
+
+const OK: Guard = { _tag: "ok" };
+const DROP: Guard = { _tag: "drop" };
+const limited = (notice: string): Guard => ({ _tag: "limited", notice });
+
 const filled = (
   bucket: Bucket,
   rate: number,
@@ -71,12 +83,12 @@ export class RateLimits extends Context.Service<
   {
     readonly connect: (peer: PeerId) => Effect.Effect<void>;
     readonly disconnect: (peer: PeerId) => Effect.Effect<void>;
-    readonly allowBrowse: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowWant: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowInput: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowProof: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowChat: (peer: PeerId) => Effect.Effect<boolean>;
-    readonly allowEdit: (peer: PeerId) => Effect.Effect<boolean>;
+    readonly allowBrowse: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowWant: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowInput: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowProof: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowChat: (peer: PeerId) => Effect.Effect<Guard>;
+    readonly allowEdit: (peer: PeerId) => Effect.Effect<Guard>;
     readonly admitFrame: (peer: PeerId) => Effect.Effect<Admit>;
   }
 >()("@app/RateLimits") {
@@ -128,24 +140,24 @@ export class RateLimits extends Context.Service<
         peer: PeerId,
       ) {
         const now = yield* Clock.currentTimeMillis;
-        const allowed = yield* modify(
+        const verdict = yield* modify(
           peer,
-          (limiter): readonly [boolean, Limiter] =>
+          (limiter): readonly [Guard, Limiter] =>
             Option.isSome(limiter.browseAt) &&
             now - limiter.browseAt.value < BROWSE_INTERVAL_MS
-              ? [false, limiter]
-              : [true, { ...limiter, browseAt: Option.some(now) }],
+              ? [DROP, limiter]
+              : [OK, { ...limiter, browseAt: Option.some(now) }],
         );
-        return Option.getOrElse(allowed, () => false);
+        return Option.getOrElse(verdict, () => DROP);
       });
 
       const allowWant = Effect.fn("RateLimits.allowWant")(function* (
         peer: PeerId,
       ) {
         const now = yield* Clock.currentTimeMillis;
-        const allowed = yield* modify(
+        const verdict = yield* modify(
           peer,
-          (limiter): readonly [boolean, Limiter] => {
+          (limiter): readonly [Guard, Limiter] => {
             const refill = expired(
               limiter.wantRefillAt,
               now,
@@ -159,11 +171,11 @@ export class RateLimits extends Context.Service<
               : limiter.wantRefillAt;
 
             return wantTokens > 0
-              ? [true, { ...limiter, wantTokens: wantTokens - 1, wantRefillAt }]
-              : [false, { ...limiter, wantTokens, wantRefillAt }];
+              ? [OK, { ...limiter, wantTokens: wantTokens - 1, wantRefillAt }]
+              : [DROP, { ...limiter, wantTokens, wantRefillAt }];
           },
         );
-        return Option.getOrElse(allowed, () => false);
+        return Option.getOrElse(verdict, () => DROP);
       });
 
       const allowInput = Effect.fn("RateLimits.allowInput")(function* (
@@ -172,17 +184,17 @@ export class RateLimits extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         const spent = yield* modify(
           peer,
-          (limiter): readonly [boolean, Limiter] => {
+          (limiter): readonly [Guard, Limiter] => {
             const [allowed, inputs] = spend(
               limiter.inputs,
               INPUT_PER_SECOND,
               INPUT_BURST,
               now,
             );
-            return [allowed, { ...limiter, inputs }];
+            return [allowed ? OK : DROP, { ...limiter, inputs }];
           },
         );
-        return Option.getOrElse(spent, () => false);
+        return Option.getOrElse(spent, () => DROP);
       });
 
       const allowProof = Effect.fn("RateLimits.allowProof")(function* (
@@ -191,17 +203,20 @@ export class RateLimits extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         const spent = yield* modify(
           peer,
-          (limiter): readonly [boolean, Limiter] => {
+          (limiter): readonly [Guard, Limiter] => {
             const [allowed, proofs] = spend(
               limiter.proofs,
               PROOF_PER_SECOND,
               PROOF_BURST,
               now,
             );
-            return [allowed, { ...limiter, proofs }];
+            return [
+              allowed ? OK : limited(PROOF_LIMITED_NOTICE),
+              { ...limiter, proofs },
+            ];
           },
         );
-        return Option.getOrElse(spent, () => false);
+        return Option.getOrElse(spent, () => DROP);
       });
 
       const allowChat = Effect.fn("RateLimits.allowChat")(function* (
@@ -210,17 +225,20 @@ export class RateLimits extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         const spent = yield* modify(
           peer,
-          (limiter): readonly [boolean, Limiter] => {
+          (limiter): readonly [Guard, Limiter] => {
             const [allowed, chats] = spend(
               limiter.chats,
               CHAT_PER_SECOND,
               CHAT_BURST,
               now,
             );
-            return [allowed, { ...limiter, chats }];
+            return [
+              allowed ? OK : limited(CHAT_LIMITED_NOTICE),
+              { ...limiter, chats },
+            ];
           },
         );
-        return Option.getOrElse(spent, () => false);
+        return Option.getOrElse(spent, () => DROP);
       });
 
       const allowEdit = Effect.fn("RateLimits.allowEdit")(function* (
@@ -229,17 +247,17 @@ export class RateLimits extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         const spent = yield* modify(
           peer,
-          (limiter): readonly [boolean, Limiter] => {
+          (limiter): readonly [Guard, Limiter] => {
             const [allowed, edits] = spend(
               limiter.edits,
               EDIT_PER_SECOND,
               EDIT_BURST,
               now,
             );
-            return [allowed, { ...limiter, edits }];
+            return [allowed ? OK : DROP, { ...limiter, edits }];
           },
         );
-        return Option.getOrElse(spent, () => false);
+        return Option.getOrElse(spent, () => DROP);
       });
 
       const admitFrame = Effect.fn("RateLimits.admitFrame")(function* (

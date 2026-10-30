@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Match } from "effect";
 import { MSG_CELL_UPDATE } from "../../../gen/packet.ts";
 import type { Frame } from "../protocol/frame.ts";
 import { decodeEdit, encodeCellUpdate } from "../protocol/messages.ts";
@@ -44,37 +44,45 @@ export class EditHandler extends Context.Service<
         const member = yield* membership.find(peer);
         const roster = yield* players.all;
         const player = roster.find((value) => value.peer === peer);
-        if (!member || !player || !(yield* sessions.allowEdit(peer))) {
+        if (!member || !player) {
           return;
         }
 
-        const target = targetOf(player.x, player.y, player.facing);
-        if (!target) {
-          return;
-        }
+        yield* Match.valueTags(yield* sessions.allowEdit(peer), {
+          ok: () =>
+            Effect.gen(function* () {
+              yield* inactivity.touch(peer);
 
-        const cell = yield* catalog.edit(
-          member.world,
-          target.x,
-          target.y,
-          request.action,
-          roster.filter((value) => value.world === member.world),
-        );
-        if (!cell) {
-          return;
-        }
+              const target = targetOf(player.x, player.y, player.facing);
+              if (!target) {
+                return;
+              }
 
-        const payload = yield* encodeCellUpdate({
-          x: target.x,
-          y: target.y,
-          cell,
+              const cell = yield* catalog.edit(
+                member.world,
+                target.x,
+                target.y,
+                request.action,
+                roster.filter((value) => value.world === member.world),
+              );
+              if (!cell) {
+                return;
+              }
+
+              const payload = yield* encodeCellUpdate({
+                x: target.x,
+                y: target.y,
+                cell,
+              });
+              yield* sessions.broadcastTo(
+                yield* membership.membersOf(member.world),
+                MSG_CELL_UPDATE,
+                payload,
+              );
+            }),
+          drop: () => Effect.void,
+          limited: ({ notice }) => sessions.sendNotice(peer, notice),
         });
-        yield* sessions.broadcastTo(
-          yield* membership.membersOf(member.world),
-          MSG_CELL_UPDATE,
-          payload,
-        );
-        yield* inactivity.touch(peer);
       });
 
       return { handle };

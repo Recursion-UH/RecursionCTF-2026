@@ -1,15 +1,18 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Match } from "effect";
 import type { Frame } from "../protocol/frame.ts";
 import { decodeInput } from "../protocol/messages.ts";
 import { Inactivity } from "../session/inactivity.ts";
-import { Sessions } from "../session/sessions.ts";
+import { Sessions, type SendError } from "../session/sessions.ts";
 import type { PeerId } from "../transport.ts";
 import { Players } from "../world/players.ts";
 
 export class InputHandler extends Context.Service<
   InputHandler,
   {
-    readonly handle: (peer: PeerId, frame: Frame) => Effect.Effect<void>;
+    readonly handle: (
+      peer: PeerId,
+      frame: Frame,
+    ) => Effect.Effect<void, SendError>;
   }
 >()("@app/InputHandler") {
   static readonly layer = Layer.effect(
@@ -24,12 +27,19 @@ export class InputHandler extends Context.Service<
         frame: Frame,
       ) {
         const input = decodeInput(frame.payload);
-        if (!input || !(yield* sessions.allowInput(peer))) {
+        if (!input) {
           return;
         }
 
-        yield* inactivity.touch(peer);
-        yield* players.move(peer, input.x, input.y, input.facing);
+        yield* Match.valueTags(yield* sessions.allowInput(peer), {
+          ok: () =>
+            Effect.gen(function* () {
+              yield* inactivity.touch(peer);
+              yield* players.move(peer, input.x, input.y, input.facing);
+            }),
+          drop: () => Effect.void,
+          limited: ({ notice }) => sessions.sendNotice(peer, notice),
+        });
       });
 
       return { handle };

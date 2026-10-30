@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Match } from "effect";
 import { MSG_BROWSER } from "../../../gen/packet.ts";
 import type { Frame } from "../protocol/frame.ts";
 import {
@@ -31,14 +31,21 @@ export class BrowseHandler extends Context.Service<
         frame: Frame,
       ) {
         const request = decodeBrowserRequest(frame.payload);
-        if (!request || !(yield* sessions.allowBrowse(peer))) {
+        if (!request) {
           return;
         }
 
-        yield* inactivity.touch(peer);
-        const reply = yield* membership.browse(request);
-        const payload = yield* encodeBrowserReply(reply);
-        yield* sessions.send(peer, MSG_BROWSER, payload);
+        yield* Match.valueTags(yield* sessions.allowBrowse(peer), {
+          ok: () =>
+            Effect.gen(function* () {
+              yield* inactivity.touch(peer);
+              const reply = yield* membership.browse(request);
+              const payload = yield* encodeBrowserReply(reply);
+              yield* sessions.send(peer, MSG_BROWSER, payload);
+            }),
+          drop: () => Effect.void,
+          limited: ({ notice }) => sessions.sendNotice(peer, notice),
+        });
       });
 
       return { handle };

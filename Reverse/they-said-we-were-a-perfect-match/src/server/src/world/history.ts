@@ -10,6 +10,15 @@ import type { PeerId } from "../transport.ts";
 import { WorldMembership } from "./membership.ts";
 
 const HISTORY_LIMIT = 64;
+const CHAT_LENGTH = 32;
+
+export const chatLine = (name: string, body: Uint8Array): string => {
+  const line = Buffer.from(body.subarray(0, CHAT_LENGTH))
+    .toString("latin1")
+    .replace(/[^\x20-\x7e]/g, " ")
+    .replace(/ +$/, "");
+  return line.length === 0 ? "" : `${name}: ${line}`;
+};
 
 export class WorldHistory extends Context.Service<
   WorldHistory,

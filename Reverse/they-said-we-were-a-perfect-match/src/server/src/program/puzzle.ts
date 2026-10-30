@@ -110,6 +110,21 @@ export const verifyProof = (puzzle: Puzzle, proof: Uint8Array): boolean => {
   return left === wantLeft && right === wantRight;
 };
 
+const PROOF_TEXT_LENGTH = PROOF_SIZE * 2;
+
+export const decodeProof = (bytes: Uint8Array): Uint8Array | null => {
+  if (bytes.length !== PROOF_TEXT_LENGTH) {
+    return null;
+  }
+
+  const hex = Buffer.from(bytes).toString("latin1");
+  if (!/^[0-9a-fA-F]+$/.test(hex)) {
+    return null;
+  }
+
+  return Buffer.from(hex, "hex");
+};
+
 export const puzzleMask = (
   challenge: bigint,
   address: number,

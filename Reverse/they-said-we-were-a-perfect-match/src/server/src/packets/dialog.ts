@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Match } from "effect";
 import {
   DialogId,
   DialogResult,
@@ -7,7 +7,8 @@ import {
 } from "../../../gen/packet.ts";
 import { ServerConfig } from "../config.ts";
 import type { Frame } from "../protocol/frame.ts";
-import { decodeDialog, encodeText } from "../protocol/messages.ts";
+import { decodeDialog, decodeText, encodeText } from "../protocol/messages.ts";
+import { decodeProof } from "../program/puzzle.ts";
 import { Puzzles } from "../program/puzzles.ts";
 import { Inactivity } from "../session/inactivity.ts";
 import {
@@ -16,41 +17,16 @@ import {
   type SendError,
 } from "../session/sessions.ts";
 import type { PeerId } from "../transport.ts";
-import { WorldHistory } from "../world/history.ts";
+import { chatLine, WorldHistory } from "../world/history.ts";
 import { WorldMembership } from "../world/membership.ts";
 
-const PASSWORD_LENGTH = 8;
-const PASSWORD_TEXT_LENGTH = PASSWORD_LENGTH * 2;
-const CHAT_LENGTH = 32;
 const PROOF_ATTEMPT_LIMIT = 256;
 
-const decodeHex = (text: Uint8Array): Uint8Array | null => {
-  if (text.length !== PASSWORD_TEXT_LENGTH) {
-    return null;
-  }
-
-  const proof = new Uint8Array(PASSWORD_LENGTH);
-  for (let i = 0; i < PASSWORD_LENGTH; i++) {
-    const pair = String.fromCharCode(text[i * 2]!, text[i * 2 + 1]!);
-    if (!/^[0-9a-fA-F]{2}$/.test(pair)) {
-      return null;
-    }
-
-    proof[i] = Number.parseInt(pair, 16);
-  }
-
-  return proof;
-};
-
-const chatLine = (name: string, body: Uint8Array): string => {
-  let line = "";
-  for (const byte of body.subarray(0, CHAT_LENGTH)) {
-    line += byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : " ";
-  }
-
-  line = line.replace(/ +$/, "");
-  return line.length === 0 ? "" : `${name}: ${line}`;
-};
+type DialogAction = (
+  peer: PeerId,
+  world: number,
+  body: Uint8Array,
+) => Effect.Effect<void, SendError | BroadcastError>;
 
 export class DialogHandler extends Context.Service<
   DialogHandler,
@@ -71,67 +47,46 @@ export class DialogHandler extends Context.Service<
       const inactivity = yield* Inactivity;
       const history = yield* WorldHistory;
 
-      const notice = Effect.fn("DialogHandler.notice")(function* (
-        peer: PeerId,
-        value: string,
-      ) {
-        const payload = yield* encodeText(TextKind.NOTICE, value);
-        yield* sessions.send(peer, MSG_TEXT, payload);
-      });
-
-      const password = Effect.fn("DialogHandler.password")(function* (
+      const prove = Effect.fn("DialogHandler.prove")(function* (
         peer: PeerId,
         world: number,
-        text: Uint8Array,
+        proof: Uint8Array,
       ) {
-        const proof = decodeHex(text);
-        if (!proof) {
-          return;
-        }
-
-        if (!(yield* sessions.allowProof(peer))) {
-          return yield* notice(peer, "The door takes two proofs a second.");
-        }
-
         yield* inactivity.touch(peer);
 
         if (!(yield* puzzles.spendAttempt(peer, PROOF_ATTEMPT_LIMIT))) {
-          return yield* notice(peer, "This door needs a fresh connection.");
+          return yield* sessions.sendNotice(peer, "This door needs a fresh connection.");
         }
 
         if (!config.bypassPassword && !(yield* puzzles.verify(peer, proof))) {
-          return yield* notice(peer, "The door rejected that password.");
+          return;
         }
 
-        const flagPayload = yield* encodeText(TextKind.FLAG, config.flag);
-        yield* sessions.send(peer, MSG_TEXT, flagPayload);
+        yield* sessions.sendText(peer, TextKind.FLAG, config.flag);
 
-        const announcePayload = yield* encodeText(
-          TextKind.ANNOUNCE,
-          "A door opens.\nSomeone stepped through.",
-        );
+        const announce = yield* encodeText(TextKind.ANNOUNCE, "A door opens.\nSomeone stepped through.");
         yield* sessions.broadcastTo(
           (yield* membership.membersOf(world)).filter(
             (other) => other !== peer,
           ),
           MSG_TEXT,
-          announcePayload,
+          announce,
         );
       });
 
-      const chat = Effect.fn("DialogHandler.chat")(function* (
+      const say = Effect.fn("DialogHandler.say")(function* (
         peer: PeerId,
         world: number,
-        name: string,
         body: Uint8Array,
       ) {
-        if (!(yield* sessions.allowChat(peer))) {
-          return yield* notice(peer, "Two messages a second at most.");
-        }
-
         yield* inactivity.touch(peer);
 
-        const line = chatLine(name, body);
+        const name = yield* membership.nameOf(peer);
+        if (!name) {
+          return;
+        }
+
+        const line = chatLine(decodeText(name), body);
         if (line.length === 0) {
           return;
         }
@@ -139,40 +94,60 @@ export class DialogHandler extends Context.Service<
         yield* history.say(world, line);
       });
 
+      const password = Effect.fn("DialogHandler.password")(function* (
+        peer: PeerId,
+        world: number,
+        text: Uint8Array,
+      ) {
+        const proof = decodeProof(text);
+        if (!proof) {
+          return;
+        }
+
+        yield* Match.valueTags(yield* sessions.allowProof(peer), {
+          ok: () => prove(peer, world, proof),
+          drop: () => Effect.void,
+          limited: ({ notice }) => sessions.sendNotice(peer, notice),
+        });
+      });
+
+      const chat = Effect.fn("DialogHandler.chat")(function* (
+        peer: PeerId,
+        world: number,
+        body: Uint8Array,
+      ) {
+        yield* Match.valueTags(yield* sessions.allowChat(peer), {
+          ok: () => say(peer, world, body),
+          drop: () => Effect.void,
+          limited: ({ notice }) => sessions.sendNotice(peer, notice),
+        });
+      });
+
+      const actions: ReadonlyMap<DialogId, DialogAction> = new Map([
+        [DialogId.PASSWORD, password],
+        [DialogId.CHAT, chat],
+      ]);
+
       const handle = Effect.fn("DialogHandler.handle")(function* (
         peer: PeerId,
         frame: Frame,
       ) {
         const dialog = decodeDialog(frame.payload);
-        const member = dialog ? yield* membership.find(peer) : null;
-        if (!dialog || !member) {
+        if (!dialog || dialog.result !== DialogResult.FIRST) {
           return;
         }
 
-        if (dialog.result !== DialogResult.FIRST) {
+        const member = yield* membership.find(peer);
+        if (!member) {
           return;
         }
 
-        if (dialog.id === DialogId.PASSWORD) {
-          yield* password(peer, member.world, dialog.body.value);
+        const action = actions.get(dialog.id);
+        if (!action) {
           return;
         }
 
-        if (dialog.id === DialogId.FLAG) {
-          return;
-        }
-
-        const name = yield* membership.nameOf(peer);
-        if (!name) {
-          return;
-        }
-
-        yield* chat(
-          peer,
-          member.world,
-          Buffer.from(name.value).toString(),
-          dialog.body.value,
-        );
+        yield* action(peer, member.world, dialog.body.value);
       });
 
       return { handle };

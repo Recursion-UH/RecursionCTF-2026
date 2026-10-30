@@ -9,6 +9,7 @@ import {
   MSG_UNSPAWN,
   MSG_WANT,
   NET_CHANNEL_RELIABLE,
+  NET_CHANNEL_SNAPSHOT,
 } from "../../../gen/packet.ts";
 import type { Frame } from "../protocol/frame.ts";
 import type { PeerId } from "../transport.ts";
@@ -22,6 +23,11 @@ import { SpawnHandler } from "./spawn.ts";
 import { WantHandler } from "./want.ts";
 
 type Handler = (peer: PeerId, frame: Frame) => Effect.Effect<void, PacketError>;
+
+interface Route {
+  readonly handle: Handler;
+  readonly unreliable: boolean;
+}
 
 export class PacketHandlers extends Context.Service<
   PacketHandlers,
@@ -45,17 +51,17 @@ export class PacketHandlers extends Context.Service<
       const dialog = yield* DialogHandler;
       const edit = yield* EditHandler;
 
-      const handshakeHandlers: ReadonlyMap<number, Handler> = new Map([
-        [MSG_HELLO, hello.handle],
+      const handshakeRoutes: ReadonlyMap<number, Route> = new Map([
+        [MSG_HELLO, { handle: hello.handle, unreliable: false }],
       ]);
-      const establishedHandlers: ReadonlyMap<number, Handler> = new Map([
-        [MSG_BROWSER, browse.handle],
-        [MSG_SPAWN, spawn.spawn],
-        [MSG_UNSPAWN, spawn.unspawn],
-        [MSG_INPUT, input.handle],
-        [MSG_WANT, want.handle],
-        [MSG_DIALOG, dialog.handle],
-        [MSG_EDIT, edit.handle],
+      const establishedRoutes: ReadonlyMap<number, Route> = new Map([
+        [MSG_BROWSER, { handle: browse.handle, unreliable: false }],
+        [MSG_SPAWN, { handle: spawn.spawn, unreliable: false }],
+        [MSG_UNSPAWN, { handle: spawn.unspawn, unreliable: false }],
+        [MSG_INPUT, { handle: input.handle, unreliable: true }],
+        [MSG_WANT, { handle: want.handle, unreliable: false }],
+        [MSG_DIALOG, { handle: dialog.handle, unreliable: false }],
+        [MSG_EDIT, { handle: edit.handle, unreliable: false }],
       ]);
 
       const handle = Effect.fn("PacketHandlers.handle")(function* (
@@ -64,18 +70,21 @@ export class PacketHandlers extends Context.Service<
         established: boolean,
         channel: number = NET_CHANNEL_RELIABLE,
       ) {
-        const handler = (
-          established ? establishedHandlers : handshakeHandlers
-        ).get(frame.type);
-        if (!handler) {
+        const route = (established ? establishedRoutes : handshakeRoutes).get(
+          frame.type,
+        );
+        if (!route) {
           return;
         }
 
-        if ((channel === NET_CHANNEL_RELIABLE) === (frame.type === MSG_INPUT)) {
+        const expected = route.unreliable
+          ? NET_CHANNEL_SNAPSHOT
+          : NET_CHANNEL_RELIABLE;
+        if (channel !== expected) {
           return;
         }
 
-        yield* handler(peer, frame);
+        yield* route.handle(peer, frame);
       });
 
       return { handle };

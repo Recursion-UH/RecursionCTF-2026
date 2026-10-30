@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { Context, Effect, HashMap, Layer, Option, Ref } from "effect";
 import type {
   BrowserReplyMessage,
@@ -8,6 +9,7 @@ import { Reason } from "../../../gen/packet.ts";
 import type { PeerId } from "../transport.ts";
 import {
   PLAYER_NAME_LENGTH,
+  PLAYER_NAME_SUFFIX_LENGTH,
   PLAYERS_PER_WORLD,
   WORLD_ANY_ID,
   WORLD_COUNT,
@@ -22,6 +24,20 @@ const sanitizeName = (name: Text): Text => {
   const value = Buffer.from(bytes).toString().trimEnd();
   const clean = value.length === 0 ? FALLBACK_NAME : value;
   return { length: clean.length, value: Buffer.from(clean) };
+};
+
+const disambiguate = (
+  name: Text,
+  taken: readonly Text[],
+  suffix: string,
+): Text => {
+  const same = (other: Text) => Buffer.compare(other.value, name.value) === 0;
+  if (!taken.some(same)) {
+    return name;
+  }
+
+  const value = `${Buffer.from(name.value).toString()}_${suffix}`;
+  return { length: value.length, value: Buffer.from(value) };
 };
 
 interface Member {
@@ -85,6 +101,9 @@ export class WorldMembership extends Context.Service<
         peer: PeerId,
         name: Text,
       ) {
+        const suffix = randomBytes(PLAYER_NAME_SUFFIX_LENGTH / 2).toString(
+          "hex",
+        );
         return yield* Ref.modify(
           state,
           (current): readonly [JoinResult, MembershipState] => {
@@ -114,7 +133,13 @@ export class WorldMembership extends Context.Service<
               const member = {
                 world: candidate,
                 slot,
-                name: sanitizeName(name),
+                name: disambiguate(
+                  sanitizeName(name),
+                  [...HashMap.values(current.members)]
+                    .filter((member) => member.world === candidate)
+                    .map((member) => member.name),
+                  suffix,
+                ),
               };
               return [
                 { _tag: "joined", ...member },
