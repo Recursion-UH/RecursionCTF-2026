@@ -10,7 +10,7 @@ by `ztz`
 
 ## Difficulty
 
-Easy to Medium
+Medium
 
 ## Tags
 
