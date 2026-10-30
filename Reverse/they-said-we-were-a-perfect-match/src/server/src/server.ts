@@ -55,8 +55,15 @@ export const runServer = Effect.gen(function* () {
     peer: PeerId,
     reason: string,
   ) {
+    const address = yield* sessions.addressOf(peer);
+    const name = yield* membership.nameOf(peer);
     yield* Effect.logWarning("Kicking peer").pipe(
-      Effect.annotateLogs({ peer, reason }),
+      Effect.annotateLogs({
+        peer,
+        reason,
+        address: address ?? "unknown",
+        name: name ? decodeText(name) : "unknown",
+      }),
     );
     yield* cleanup(peer);
     yield* transport
