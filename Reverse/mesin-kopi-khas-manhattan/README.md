@@ -6,9 +6,7 @@ Mesin kopi dari Manhattan itu ternyata kembali. Bukan karena ia berhasil kabur d
 
 Kabel-kabelnya ditarik ulang, takarannya dirombak, dan resep lama yang dulu sempat bocor kini tidak lagi berguna. Mesinnya masih berbau kopi yang sama, tapi urutan di dalamnya sudah bukan yang dulu. Konon, hanya mereka yang benar-benar membaca ulang jalur kabelnya yang akan kebagian secangkir espresso, lengkap dengan secarik kertas di bawah cangkirnya.
 
-Fun Fact: Chall ini pernah digunakan untuk Seleksi ICCUH sebelumnya, cuman dikerja ulang agar mengikuti standar nasional wkwk
-
-Fun Fact: Chall ini pernah digunakan untuk Seleksi ICC-UH sebelumnya, cuman dikerja ulang agar mengikuti standar nasional wkwk
+Fun Fact: Chall ini pernah digunakan untuk Seleksi ICC-UH sebelumnya, cuman dikerja ulang dikit wkwk
 
 by `MisoNatsu`
 
