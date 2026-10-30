@@ -8,8 +8,6 @@ Kabel-kabelnya ditarik ulang, takarannya dirombak, dan resep lama yang dulu semp
 
 Fun Fact: Chall ini pernah digunakan untuk Seleksi ICCUH sebelumnya, cuman dikerja ulang agar mengikuti standar nasional wkwk
 
-by `misonatsu`
-=======
 Fun Fact: Chall ini pernah digunakan untuk Seleksi ICC-UH sebelumnya, cuman dikerja ulang agar mengikuti standar nasional wkwk
 
 by `MisoNatsu`
