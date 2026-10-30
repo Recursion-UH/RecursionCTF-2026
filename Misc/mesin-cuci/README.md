@@ -20,4 +20,4 @@ Easy
 
 ## Deployment
 
-Berikan file bernama `maidata.txt` kepada para peserta (peserta hanya membutuhkan file ini untuk menyelesaikan challenge). Tidak ada server khusus yang perlu di-deploy untuk challenge ini.
+Berikan file bernama `buku_panduan.txt` kepada para peserta (peserta hanya membutuhkan file ini untuk menyelesaikan challenge). Tidak ada server khusus yang perlu di-deploy untuk challenge ini.
