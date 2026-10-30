@@ -3,6 +3,7 @@
 ## Description
 
 Gw barusan beli mesin cuci, sayangnya gw gak tau cara pakainya, lucky me that mesin cuci ini punya buku panduan, yang ironis-nya gw sendiri gak tau apa yg gw baca. Coba liat bukunya
+
 Note: Flag is all uppercase letters
 
 by `MisoNatsu`
