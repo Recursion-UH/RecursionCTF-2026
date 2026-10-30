@@ -2,12 +2,7 @@
 
 ## Description
 
-They say mathematics is the universal language of truth. But in this digital age, time is of the essence.
-The server will present you with an equation hidden inside an image.
-Can your reflexes clear three rounds in a row before the shared countdown reaches zero?
-Read every instruction carefully: the raw answer is never the final answer.
-
-Human eyes might hesitate, human fingers might stumble, but an automated mind sees right through the noise.
+Katanya matematika itu fondasi paling penting, makanya admin ingin mau mengetes kemampuan matematika peserta CTF nya. Bisakah kamu menghitung soal matematika ini dengan cepat? 
 
 by `MeongGanas`
 
