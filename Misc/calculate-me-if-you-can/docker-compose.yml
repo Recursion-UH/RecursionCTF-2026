@@ -9,7 +9,8 @@ services:
         ports:
             - "${PORT:-5000}:5000"
         environment:
-            - TIMEOUT_SECONDS=7.0
+            - TIMEOUT_SECONDS=9.0
+            - ROUNDS=3
             - PYTHONUNBUFFERED=1
         healthcheck:
             test:

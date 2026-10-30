@@ -4,7 +4,8 @@
 
 They say mathematics is the universal language of truth. But in this digital age, time is of the essence.
 The server will present you with an equation hidden inside an image.
-Can your reflexes solve it before the strict 7-second countdown reaches zero?
+Can your reflexes clear three rounds in a row before the shared countdown reaches zero?
+Read every instruction carefully: the raw answer is never the final answer.
 
 Human eyes might hesitate, human fingers might stumble, but an automated mind sees right through the noise.
 

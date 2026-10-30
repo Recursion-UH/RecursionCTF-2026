@@ -1,6 +1,7 @@
 import os
 import sys
 
+# Support provider selection via CLI flag: --openai or --gemini
 if "--openai" in sys.argv:
     sys.argv.remove("--openai")
     import solver_openai

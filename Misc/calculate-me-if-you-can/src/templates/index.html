@@ -169,13 +169,20 @@
         <div class="container">
             <h2>Calculate Me If You Can</h2>
             <p class="desc">
-                Selesaikan persamaan matematika di bawah ini dalam batas waktu
-                <strong>10 detik</strong>.
+                Selesaikan <strong>{{ rounds }} soal</strong> berturut-turut
+                dalam total waktu
+                <strong>{{ '%g'|format(timeout) }} detik</strong>. Ikuti
+                instruksi pada setiap gambar dengan teliti.
             </p>
 
             <div class="timer-row">
-                <span class="timer-label">Sisa Waktu:</span>
-                <span class="timer-value" id="timer-val">10.0s</span>
+                <span class="timer-label"
+                    >Ronde <span id="round-val">1/{{ rounds }}</span> &middot;
+                    Sisa Waktu:</span
+                >
+                <span class="timer-value" id="timer-val"
+                    >{{ '%.1f'|format(timeout) }}s</span
+                >
             </div>
 
             <div class="image-wrapper">
@@ -193,7 +200,7 @@
                     <input
                         type="text"
                         id="answer-input"
-                        placeholder="Masukkan jawaban integer..."
+                        placeholder="Masukkan jawaban sesuai instruksi..."
                         autocomplete="off"
                         autofocus
                     />
@@ -206,7 +213,7 @@
                         onclick="fetchNewQuestion()"
                         id="btn-reload"
                     >
-                        Ganti Soal
+                        Mulai Ulang
                     </button>
                 </div>
             </form>
@@ -223,15 +230,16 @@
             let timerInterval = null;
             let isExpired = false;
 
-            const timerVal = document.getElementById('timer-val');
-            const questionImg = document.getElementById('question-img');
-            const loadingText = document.getElementById('loading-text');
-            const answerInput = document.getElementById('answer-input');
-            const alertError = document.getElementById('alert-error');
-            const alertSuccess = document.getElementById('alert-success');
-            const successMsg = document.getElementById('success-msg');
-            const flagBox = document.getElementById('flag-box');
-            const btnSubmit = document.getElementById('btn-submit');
+            const timerVal = document.getElementById("timer-val");
+            const questionImg = document.getElementById("question-img");
+            const loadingText = document.getElementById("loading-text");
+            const answerInput = document.getElementById("answer-input");
+            const alertError = document.getElementById("alert-error");
+            const alertSuccess = document.getElementById("alert-success");
+            const successMsg = document.getElementById("success-msg");
+            const flagBox = document.getElementById("flag-box");
+            const btnSubmit = document.getElementById("btn-submit");
+            const roundVal = document.getElementById("round-val");
 
             function startCountdown(seconds) {
                 clearInterval(timerInterval);
@@ -239,7 +247,7 @@
                 const startTime = performance.now();
                 const totalMs = seconds * 1000;
 
-                timerVal.className = 'timer-value';
+                timerVal.className = "timer-value";
 
                 timerInterval = setInterval(() => {
                     const elapsedMs = performance.now() - startTime;
@@ -249,15 +257,15 @@
                     timerVal.textContent = `${currentSec}s`;
 
                     if (remainingMs <= 3000) {
-                        timerVal.className = 'timer-value danger';
+                        timerVal.className = "timer-value danger";
                     }
 
                     // Saat timeout habis: Otomatis ganti ke soal baru!
                     if (remainingMs <= 0) {
                         clearInterval(timerInterval);
                         isExpired = true;
-                        timerVal.textContent = '0.0s (Timeout)';
-                        showError('Waktu habis (> 10s)! Mengambil soal baru...');
+                        timerVal.textContent = "0.0s (Timeout)";
+                        showError("Waktu habis! Mengulang dari ronde 1...");
                         btnSubmit.disabled = true;
 
                         // Ganti soal secara otomatis
@@ -268,33 +276,42 @@
                 }, 50);
             }
 
+            function showQuestion(data) {
+                currentSessionId = data.session_id;
+                roundVal.textContent = `${data.round}/${data.total_rounds}`;
+                questionImg.onload = () => {
+                    loadingText.style.display = "none";
+                    questionImg.style.display = "block";
+                    btnSubmit.disabled = false;
+                    answerInput.focus();
+                    // Sisa budget waktu bersama untuk seluruh ronde
+                    startCountdown(
+                        data.remaining_seconds ?? data.timeout_seconds,
+                    );
+                };
+                questionImg.src = data.image;
+            }
+
             async function fetchNewQuestion() {
                 clearInterval(timerInterval);
                 hideAlerts();
-                loadingText.style.display = 'block';
-                questionImg.style.display = 'none';
+                loadingText.style.display = "block";
+                questionImg.style.display = "none";
                 btnSubmit.disabled = true;
-                answerInput.value = '';
+                answerInput.value = "";
                 answerInput.focus();
 
                 try {
-                    const res = await fetch('/api/question');
+                    const res = await fetch("/api/question");
                     const data = await res.json();
-                    if (data.status === 'success') {
-                        currentSessionId = data.session_id;
-                        questionImg.src = data.image;
-                        questionImg.onload = () => {
-                            loadingText.style.display = 'none';
-                            questionImg.style.display = 'block';
-                            btnSubmit.disabled = false;
-                            startCountdown(data.timeout_seconds);
-                        };
+                    if (data.status === "success") {
+                        showQuestion(data);
                     } else {
-                        showError(data.message || 'Gagal memuat soal.');
+                        showError(data.message || "Gagal memuat soal.");
                     }
                 } catch (err) {
-                    loadingText.style.display = 'none';
-                    showError('Terjadi kesalahan jaringan.');
+                    loadingText.style.display = "none";
+                    showError("Terjadi kesalahan jaringan.");
                 }
             }
 
@@ -304,7 +321,7 @@
 
                 const val = answerInput.value.trim();
                 if (!val) {
-                    showError('Jawaban tidak boleh kosong.');
+                    showError("Jawaban tidak boleh kosong.");
                     return;
                 }
 
@@ -312,53 +329,62 @@
                 btnSubmit.disabled = true;
 
                 try {
-                    const res = await fetch('/api/submit', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                    const res = await fetch("/api/submit", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
                             session_id: currentSessionId,
-                            answer: val
-                        })
+                            answer: val,
+                        }),
                     });
 
                     const data = await res.json();
                     clearInterval(timerInterval);
 
-                    if (res.ok && data.status === 'success') {
+                    if (res.ok && data.status === "next") {
+                        // Ronde lolos: tampilkan soal berikutnya, timer lanjut dari sisa budget
+                        loadingText.style.display = "block";
+                        questionImg.style.display = "none";
+                        answerInput.value = "";
+                        showQuestion(data);
+                        return;
+                    } else if (res.ok && data.status === "success") {
                         showSuccess(data.message, data.flag);
+                        btnSubmit.disabled = false;
                     } else {
-                        showError(data.message || 'Jawaban salah atau waktu habis.');
+                        showError(
+                            data.message || "Jawaban salah atau waktu habis.",
+                        );
                         // Jika salah atau timeout, otomatis ganti soal baru setelah 1 detik
                         setTimeout(() => {
                             fetchNewQuestion();
                         }, 1000);
                     }
                 } catch (err) {
-                    showError('Gagal mengirim jawaban.');
-                } finally {
+                    showError("Gagal mengirim jawaban.");
                     btnSubmit.disabled = false;
                 }
             }
 
             function showError(msg) {
-                alertSuccess.style.display = 'none';
+                alertSuccess.style.display = "none";
                 alertError.textContent = msg;
-                alertError.style.display = 'block';
+                alertError.style.display = "block";
             }
 
             function showSuccess(msg, flag) {
-                alertError.style.display = 'none';
+                alertError.style.display = "none";
                 successMsg.textContent = msg;
                 flagBox.textContent = flag;
-                alertSuccess.style.display = 'block';
+                alertSuccess.style.display = "block";
             }
 
             function hideAlerts() {
-                alertError.style.display = 'none';
-                alertSuccess.style.display = 'none';
+                alertError.style.display = "none";
+                alertSuccess.style.display = "none";
             }
 
-            window.addEventListener('DOMContentLoaded', () => {
+            window.addEventListener("DOMContentLoaded", () => {
                 fetchNewQuestion();
             });
         </script>
