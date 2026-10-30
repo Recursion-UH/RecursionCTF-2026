@@ -43,6 +43,7 @@ export class SessionRegistry extends Context.Service<
     readonly create: (peer: PeerId, address: string) => Effect.Effect<void>;
     readonly remove: (peer: PeerId) => Effect.Effect<void>;
     readonly countOnAddress: (address: string) => Effect.Effect<number>;
+    readonly addressOf: (peer: PeerId) => Effect.Effect<string | null>;
     readonly isEstablished: (peer: PeerId) => Effect.Effect<boolean>;
     readonly receiveKeys: (
       peer: PeerId,
@@ -123,6 +124,16 @@ export class SessionRegistry extends Context.Service<
           return count;
         },
       );
+
+      const addressOf = Effect.fn("SessionRegistry.addressOf")(function* (
+        peer: PeerId,
+      ) {
+        const state = yield* Ref.get(peers);
+        return Option.match(HashMap.get(state, peer), {
+          onNone: () => null,
+          onSome: (session) => session.address,
+        });
+      });
 
       const isEstablished = Effect.fn("SessionRegistry.isEstablished")(
         function* (peer: PeerId) {
@@ -285,6 +296,7 @@ export class SessionRegistry extends Context.Service<
         create,
         remove,
         countOnAddress,
+        addressOf,
         isEstablished,
         receiveKeys,
         acceptInbound,

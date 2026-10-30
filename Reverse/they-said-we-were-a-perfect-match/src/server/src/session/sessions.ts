@@ -106,6 +106,7 @@ export class Sessions extends Context.Service<
     readonly allowChat: (peer: PeerId) => Effect.Effect<Guard>;
     readonly allowEdit: (peer: PeerId) => Effect.Effect<Guard>;
     readonly admitFrame: (peer: PeerId) => Effect.Effect<Admit>;
+    readonly addressOf: (peer: PeerId) => Effect.Effect<string | null>;
     readonly establishedPeers: Effect.Effect<readonly PeerId[]>;
   }
 >()("@app/Sessions") {
@@ -363,6 +364,10 @@ export class Sessions extends Context.Service<
         return yield* limits.admitFrame(id);
       });
 
+      const addressOf = Effect.fn("Sessions.addressOf")(function* (id: PeerId) {
+        return yield* registry.addressOf(id);
+      });
+
       const establishedPeers = registry.establishedPeers;
 
       return {
@@ -383,6 +388,7 @@ export class Sessions extends Context.Service<
         allowChat,
         allowEdit,
         admitFrame,
+        addressOf,
         establishedPeers,
       };
     }),

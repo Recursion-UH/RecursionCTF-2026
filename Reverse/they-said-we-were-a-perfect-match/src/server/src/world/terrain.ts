@@ -53,17 +53,24 @@ const setDoor = (
 export const generateWorld = (seed: Uint32Array, challenge = 0n): WorldData => {
   const island = buildIsland(seed);
   const hall = buildHall(seed);
+
   const [doorX, doorY] = positionOf(
     island.cells,
     island.meta.width,
     island.enterDoor,
   );
 
+  const [exitDoorX, exitDoorY] = positionOf(
+    hall.cells,
+    hall.meta.width,
+    hall.exitDoor,
+  );
+
   setDoor(
     island.enterDoor,
     DOOR_KIND_PASSWORD,
-    CONCORDANCE_BASE + hall.arrivalX,
-    CONCORDANCE_BASE + hall.arrivalY,
+    hall.meta.baseX + exitDoorX,
+    hall.meta.baseY + exitDoorY,
     challenge,
   );
 

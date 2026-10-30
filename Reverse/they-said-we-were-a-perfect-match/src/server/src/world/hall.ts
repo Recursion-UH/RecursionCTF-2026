@@ -14,8 +14,8 @@ export const CONCORDANCE_BASE = 4096;
 export interface BuiltHall {
   readonly meta: RegionMeta;
   readonly cells: MutableCell[];
-  readonly arrivalX: number;
-  readonly arrivalY: number;
+  readonly spawnX: number;
+  readonly spawnY: number;
   readonly exitDoor: MutableCell;
 }
 
@@ -114,8 +114,8 @@ export const buildHall = (seed: Uint32Array): BuiltHall => {
       baseY: CONCORDANCE_BASE,
     },
     cells,
-    arrivalX: cx,
-    arrivalY: cy,
+    spawnX: cx,
+    spawnY: cy,
     exitDoor,
   };
 };
