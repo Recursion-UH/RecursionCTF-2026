@@ -12,10 +12,10 @@ by `MisoNatsu`
 ## Difficulty
 Medium
 
-Tags
-OSINT, Steganography
+## Tags
+`OSINT`, `Steganography`
 
-Flag
+## Flag
 RECURSION{Ranku_Turipuru-S-Purasu_Clear!_New_Rekoodo_Makasih-Telah-Mampir_LuvThisGameAndTheCommunity}
 
 ## Deployment
