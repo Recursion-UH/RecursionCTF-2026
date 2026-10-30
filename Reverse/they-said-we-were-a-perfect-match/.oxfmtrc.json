@@ -1,0 +1,11 @@
+{
+  "printWidth": 80,
+  "ignorePatterns": [
+    "src/gen/**",
+    "src/old/**",
+    "src/lib/**",
+    "src/server/build/**",
+    "dist/**",
+    "**/*.md"
+  ]
+}

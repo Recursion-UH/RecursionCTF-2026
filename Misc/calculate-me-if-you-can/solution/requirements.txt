@@ -1,0 +1,7 @@
+pix2tex
+requests
+pillow
+numpy
+python-dotenv
+google-genai
+openai

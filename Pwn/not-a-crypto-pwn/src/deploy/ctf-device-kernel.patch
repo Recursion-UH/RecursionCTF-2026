@@ -1,0 +1,220 @@
+diff --git a/arch/x86/entry/syscalls/syscall_64.tbl b/arch/x86/entry/syscalls/syscall_64.tbl
+index ced2a1d..7a3e599 100644
+--- a/arch/x86/entry/syscalls/syscall_64.tbl
++++ b/arch/x86/entry/syscalls/syscall_64.tbl
+@@ -394,6 +394,7 @@
+ 467	common	open_tree_attr		sys_open_tree_attr
+ 468	common	file_getattr		sys_file_getattr
+ 469	common	file_setattr		sys_file_setattr
++470	64	ctf_read_flag		sys_ctf_read_flag
+ 
+ #
+ # Due to a historical design error, certain syscalls are numbered differently
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index b9c11f6..13df72b 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -5,6 +5,22 @@
+ 
+ menu "Misc devices"
+ 
++config CTFDEV
++	bool "CTF challenge MMIO device"
++	depends on X86_64
++	depends on KEYS
++	help
++	  Emulated MMIO device for the CTF challenge.
++
++	  At boot the kernel generates a random 16-byte AES key, writes it
++	  once to the device and stores the only copy in a "logon" key in the
++	  root user keyring.  The device AES-128-CBC encrypts a host-side flag
++	  with a fresh random IV and exposes IV || ciphertext, which root can
++	  read through the ctf_read_flag() syscall.  The logon key has no
++	  .read op, so the key is not reachable from userspace.
++
++	  If unsure, say N.
++
+ config SENSORS_LIS3LV02D
+ 	tristate
+ 	depends on INPUT
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index b32a259..62deaf0 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -3,6 +3,7 @@
+ # Makefile for misc devices that really don't fit anywhere else.
+ #
+ 
++obj-$(CONFIG_CTFDEV)		+= ctfdev.o
+ obj-$(CONFIG_IBM_ASM)		+= ibmasm/
+ obj-$(CONFIG_IBMVMC)		+= ibmvmc.o
+ obj-$(CONFIG_AD525X_DPOT)	+= ad525x_dpot.o
+diff --git a/drivers/misc/ctfdev.c b/drivers/misc/ctfdev.c
+new file mode 100644
+index 0000000..2dd226a
+--- /dev/null
++++ b/drivers/misc/ctfdev.c
+@@ -0,0 +1,150 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * CTF challenge MMIO device - guest support.
++ *
++ * At boot the kernel generates a random 16-byte AES key, writes it once to the
++ * emulated "ctfdev" MMIO device (hw/misc/ctfdev.c in the QEMU tree) and keeps
++ * the only copy in a "logon" key in the root user keyring.
++ *
++ * The device never returns the key.  Instead it AES-128-CBC encrypts a
++ * host-side flag with a fresh random IV on every readout and exposes
++ * IV || ciphertext, which root can fetch through the ctf_read_flag() syscall.
++ *
++ * The logon key type defines no .read op, so keyctl_read()/printing returns
++ * -EOPNOTSUPP and the key material is only reachable from kernel code (e.g. a
++ * loadable module reading user_key_payload_locked()).
++ */
++
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/errno.h>
++#include <linux/err.h>
++#include <linux/io.h>
++#include <linux/mutex.h>
++#include <linux/random.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++#include <linux/capability.h>
++#include <linux/cred.h>
++#include <linux/key.h>
++#include <linux/key-type.h>
++#include <linux/keyctl.h>
++#include <linux/syscalls.h>
++#include <keys/user-type.h>
++
++/* Fixed MMIO layout of the ctfdev device. */
++#define CTFDEV_BASE		0xfed20000UL
++#define CTFDEV_SIZE		0x1000
++
++#define CTFDEV_REG_STATUS	0x04	/* RO: bit0 = KEY_LOADED */
++#define CTFDEV_REG_KEY_DATA	0x08	/* WO: key bytes, auto-advance */
++#define CTFDEV_REG_LEN		0x0c	/* RO: length of IV || ciphertext */
++#define CTFDEV_REG_RIDX		0x10	/* RW: write re-encrypts, sets index */
++#define CTFDEV_REG_DATA		0x14	/* RO: read byte, auto-advance */
++
++#define CTFDEV_KEY_LEN		16
++#define CTFDEV_KEY_NAME		"ctf:flag-key"
++
++static void __iomem *ctfdev_base;
++static DEFINE_MUTEX(ctfdev_read_lock);
++
++static int __init ctfdev_init(void)
++{
++	u8 key[CTFDEV_KEY_LEN];
++	struct key *key_obj;
++	key_ref_t user_keyring;
++	int i, ret;
++
++	ctfdev_base = ioremap(CTFDEV_BASE, CTFDEV_SIZE);
++	if (!ctfdev_base)
++		return -ENOMEM;
++
++	get_random_bytes(key, sizeof(key));
++
++	/* Hand the key to the device; it freezes after the 16th byte. */
++	for (i = 0; i < CTFDEV_KEY_LEN; i++)
++		writeb(key[i], ctfdev_base + CTFDEV_REG_KEY_DATA);
++
++	/* Keep the only copy of the key in a logon key (no .read op). */
++	key_obj = key_alloc(&key_type_logon, CTFDEV_KEY_NAME,
++			    GLOBAL_ROOT_UID, GLOBAL_ROOT_GID, current_cred(),
++			    (KEY_POS_ALL & ~KEY_POS_SETATTR) | KEY_USR_ALL,
++			    KEY_ALLOC_NOT_IN_QUOTA, NULL);
++	if (IS_ERR(key_obj)) {
++		ret = PTR_ERR(key_obj);
++		goto err_scrub;
++	}
++
++	user_keyring = lookup_user_key(KEY_SPEC_USER_KEYRING, 0, KEY_NEED_WRITE);
++	if (IS_ERR(user_keyring)) {
++		ret = PTR_ERR(user_keyring);
++		key_put(key_obj);
++		goto err_scrub;
++	}
++
++	ret = key_instantiate_and_link(key_obj, key, sizeof(key),
++				       key_ref_to_ptr(user_keyring), NULL);
++	key_ref_put(user_keyring);
++	key_put(key_obj);
++	if (ret)
++		goto err_scrub;
++
++	memzero_explicit(key, sizeof(key));
++	pr_info("ctfdev: device ready, flag key stored in logon key\n");
++	return 0;
++
++err_scrub:
++	memzero_explicit(key, sizeof(key));
++	iounmap(ctfdev_base);
++	ctfdev_base = NULL;
++	pr_err("ctfdev: initialisation failed (%d)\n", ret);
++	return ret;
++}
++late_initcall(ctfdev_init);
++
++/**
++ * sys_ctf_read_flag - fetch a fresh encryption of the flag.
++ * @buf: userspace destination for IV || ciphertext
++ * @len: size of @buf
++ *
++ * Writing RIDX starts a new readout: the device re-encrypts the flag with a
++ * fresh random IV and rewinds the read pointer.  Copies min(@len, LEN) bytes
++ * of IV || ciphertext into @buf and returns the number of bytes copied.
++ *
++ * Root only (CAP_SYS_ADMIN).
++ */
++SYSCALL_DEFINE2(ctf_read_flag, char __user *, buf, size_t, len)
++{
++	size_t n, i;
++	long ret;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++	if (!ctfdev_base)
++		return -ENODEV;
++	if (!buf && len)
++		return -EINVAL;
++
++	mutex_lock(&ctfdev_read_lock);
++
++	/* Start a fresh readout (re-encrypts with a new IV). */
++	writel(0, ctfdev_base + CTFDEV_REG_RIDX);
++
++	n = readl(ctfdev_base + CTFDEV_REG_LEN);
++	if (n > len)
++		n = len;
++
++	ret = n;
++	for (i = 0; i < n; i++) {
++		u8 b = readb(ctfdev_base + CTFDEV_REG_DATA);
++
++		if (put_user(b, buf + i)) {
++			ret = -EFAULT;
++			break;
++		}
++	}
++
++	mutex_unlock(&ctfdev_read_lock);
++	return ret;
++}
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index a3e3c8f..2402541 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -1329,6 +1329,8 @@ long __do_semtimedop(int semid, struct sembuf *tsems, unsigned int nsops,
+ 		     const struct timespec64 *timeout,
+ 		     struct ipc_namespace *ns);
+ 
++asmlinkage long sys_ctf_read_flag(char __user *buf, size_t len);
++
+ int __sys_getsockopt(int fd, int level, int optname, char __user *optval,
+ 		int __user *optlen);
+ int __sys_setsockopt(int fd, int level, int optname, char __user *optval,

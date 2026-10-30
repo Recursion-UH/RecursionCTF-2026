@@ -8,7 +8,7 @@ by `ztz`
 
 ## Difficulty
 
-Medium
+Easy
 
 ## Tags
 

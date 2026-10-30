@@ -5,6 +5,8 @@ I love vim
 
 vim-as-a-service merupakan binary berbasis rust yang stripped. Tidak ada ekspektasi reverse engineer seluruhnya untuk berhasil solve
 
+Sebagian besar kode chall ini ditulis menggunakan AI
+
 by `zafirr`
 
 ## Difficulty

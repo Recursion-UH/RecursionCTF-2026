@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="id">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Calculate Me If You Can</title>
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background-color: #f7f9fa;
+                color: #222;
+                margin: 0;
+                padding: 30px 15px;
+                display: flex;
+                justify-content: center;
+            }
+
+            .container {
+                width: 100%;
+                max-width: 650px;
+                background: #ffffff;
+                border: 1px solid #d1d5db;
+                border-radius: 6px;
+                padding: 24px;
+            }
+
+            h2 {
+                margin-top: 0;
+                margin-bottom: 6px;
+                font-size: 1.5rem;
+            }
+
+            p.desc {
+                margin-top: 0;
+                margin-bottom: 16px;
+                color: #555;
+                font-size: 0.95rem;
+            }
+
+            .timer-row {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                background: #f1f5f9;
+                padding: 10px 14px;
+                border-radius: 4px;
+                margin-bottom: 16px;
+                border: 1px solid #e2e8f0;
+            }
+
+            .timer-label {
+                font-size: 0.95rem;
+                color: #475569;
+            }
+
+            .timer-value {
+                font-weight: bold;
+                font-size: 1.2rem;
+                color: #0f172a;
+            }
+
+            .timer-value.danger {
+                color: #dc2626;
+            }
+
+            .image-wrapper {
+                background: #ffffff;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                padding: 16px;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 160px;
+                margin-bottom: 16px;
+            }
+
+            .image-wrapper img {
+                max-width: 100%;
+                height: auto;
+                display: block;
+            }
+
+            .form-row {
+                display: flex;
+                gap: 10px;
+                margin-bottom: 16px;
+            }
+
+            input[type="text"] {
+                flex: 1;
+                padding: 10px 12px;
+                font-size: 1rem;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                outline: none;
+            }
+
+            input[type="text"]:focus {
+                border-color: #3b82f6;
+            }
+
+            button {
+                padding: 10px 18px;
+                font-size: 0.95rem;
+                border: 1px solid transparent;
+                border-radius: 4px;
+                cursor: pointer;
+                font-weight: 500;
+            }
+
+            .btn-submit {
+                background-color: #2563eb;
+                color: #ffffff;
+            }
+
+            .btn-submit:hover:not(:disabled) {
+                background-color: #1d4ed8;
+            }
+
+            .btn-reload {
+                background-color: #f1f5f9;
+                color: #334155;
+                border-color: #cbd5e1;
+            }
+
+            .btn-reload:hover:not(:disabled) {
+                background-color: #e2e8f0;
+            }
+
+            button:disabled {
+                opacity: 0.6;
+                cursor: not-allowed;
+            }
+
+            .alert {
+                padding: 12px 14px;
+                border-radius: 4px;
+                font-size: 0.95rem;
+                display: none;
+                margin-top: 14px;
+            }
+
+            .alert-error {
+                background-color: #fee2e2;
+                border: 1px solid #fecaca;
+                color: #991b1b;
+            }
+
+            .alert-success {
+                background-color: #dcfce7;
+                border: 1px solid #bbf7d0;
+                color: #166534;
+            }
+
+            .flag-result {
+                margin-top: 8px;
+                padding: 8px 10px;
+                background: #ffffff;
+                border: 1px dashed #22c55e;
+                font-family: monospace;
+                font-size: 1.05rem;
+                color: #15803d;
+                word-break: break-all;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h2>Calculate Me If You Can</h2>
+            <p class="desc">
+                Selesaikan <strong>{{ rounds }} soal</strong> berturut-turut
+                dalam total waktu
+                <strong>{{ '%g'|format(timeout) }} detik</strong>. Ikuti
+                instruksi pada setiap gambar dengan teliti.
+            </p>
+
+            <div class="timer-row">
+                <span class="timer-label"
+                    >Ronde <span id="round-val">1/{{ rounds }}</span> &middot;
+                    Sisa Waktu:</span
+                >
+                <span class="timer-value" id="timer-val"
+                    >{{ '%.1f'|format(timeout) }}s</span
+                >
+            </div>
+
+            <div class="image-wrapper">
+                <span id="loading-text">Memuat soal...</span>
+                <img
+                    id="question-img"
+                    src=""
+                    alt="Soal Matematika"
+                    style="display: none"
+                />
+            </div>
+
+            <form id="answer-form" onsubmit="submitForm(event)">
+                <div class="form-row">
+                    <input
+                        type="text"
+                        id="answer-input"
+                        placeholder="Masukkan jawaban sesuai instruksi..."
+                        autocomplete="off"
+                        autofocus
+                    />
+                    <button type="submit" class="btn-submit" id="btn-submit">
+                        Submit
+                    </button>
+                    <button
+                        type="button"
+                        class="btn-reload"
+                        onclick="fetchNewQuestion()"
+                        id="btn-reload"
+                    >
+                        Mulai Ulang
+                    </button>
+                </div>
+            </form>
+
+            <div id="alert-error" class="alert alert-error"></div>
+            <div id="alert-success" class="alert alert-success">
+                <span id="success-msg"></span>
+                <div class="flag-result" id="flag-box"></div>
+            </div>
+        </div>
+
+        <script>
+            let currentSessionId = null;
+            let timerInterval = null;
+            let isExpired = false;
+
+            const timerVal = document.getElementById("timer-val");
+            const questionImg = document.getElementById("question-img");
+            const loadingText = document.getElementById("loading-text");
+            const answerInput = document.getElementById("answer-input");
+            const alertError = document.getElementById("alert-error");
+            const alertSuccess = document.getElementById("alert-success");
+            const successMsg = document.getElementById("success-msg");
+            const flagBox = document.getElementById("flag-box");
+            const btnSubmit = document.getElementById("btn-submit");
+            const roundVal = document.getElementById("round-val");
+
+            function startCountdown(seconds) {
+                clearInterval(timerInterval);
+                isExpired = false;
+                const startTime = performance.now();
+                const totalMs = seconds * 1000;
+
+                timerVal.className = "timer-value";
+
+                timerInterval = setInterval(() => {
+                    const elapsedMs = performance.now() - startTime;
+                    const remainingMs = Math.max(0, totalMs - elapsedMs);
+                    const currentSec = (remainingMs / 1000).toFixed(1);
+
+                    timerVal.textContent = `${currentSec}s`;
+
+                    if (remainingMs <= 3000) {
+                        timerVal.className = "timer-value danger";
+                    }
+
+                    // Saat timeout habis: Otomatis ganti ke soal baru!
+                    if (remainingMs <= 0) {
+                        clearInterval(timerInterval);
+                        isExpired = true;
+                        timerVal.textContent = "0.0s (Timeout)";
+                        showError("Waktu habis! Mengulang dari ronde 1...");
+                        btnSubmit.disabled = true;
+
+                        // Ganti soal secara otomatis
+                        setTimeout(() => {
+                            fetchNewQuestion();
+                        }, 500);
+                    }
+                }, 50);
+            }
+
+            function showQuestion(data) {
+                currentSessionId = data.session_id;
+                roundVal.textContent = `${data.round}/${data.total_rounds}`;
+                questionImg.onload = () => {
+                    loadingText.style.display = "none";
+                    questionImg.style.display = "block";
+                    btnSubmit.disabled = false;
+                    answerInput.focus();
+                    // Sisa budget waktu bersama untuk seluruh ronde
+                    startCountdown(
+                        data.remaining_seconds ?? data.timeout_seconds,
+                    );
+                };
+                questionImg.src = data.image;
+            }
+
+            async function fetchNewQuestion() {
+                clearInterval(timerInterval);
+                hideAlerts();
+                loadingText.style.display = "block";
+                questionImg.style.display = "none";
+                btnSubmit.disabled = true;
+                answerInput.value = "";
+                answerInput.focus();
+
+                try {
+                    const res = await fetch("/api/question");
+                    const data = await res.json();
+                    if (data.status === "success") {
+                        showQuestion(data);
+                    } else {
+                        showError(data.message || "Gagal memuat soal.");
+                    }
+                } catch (err) {
+                    loadingText.style.display = "none";
+                    showError("Terjadi kesalahan jaringan.");
+                }
+            }
+
+            async function submitForm(e) {
+                e.preventDefault();
+                if (!currentSessionId || isExpired) return;
+
+                const val = answerInput.value.trim();
+                if (!val) {
+                    showError("Jawaban tidak boleh kosong.");
+                    return;
+                }
+
+                hideAlerts();
+                btnSubmit.disabled = true;
+
+                try {
+                    const res = await fetch("/api/submit", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            session_id: currentSessionId,
+                            answer: val,
+                        }),
+                    });
+
+                    const data = await res.json();
+                    clearInterval(timerInterval);
+
+                    if (res.ok && data.status === "next") {
+                        // Ronde lolos: tampilkan soal berikutnya, timer lanjut dari sisa budget
+                        loadingText.style.display = "block";
+                        questionImg.style.display = "none";
+                        answerInput.value = "";
+                        showQuestion(data);
+                        return;
+                    } else if (res.ok && data.status === "success") {
+                        showSuccess(data.message, data.flag);
+                        btnSubmit.disabled = false;
+                    } else {
+                        showError(
+                            data.message || "Jawaban salah atau waktu habis.",
+                        );
+                        // Jika salah atau timeout, otomatis ganti soal baru setelah 1 detik
+                        setTimeout(() => {
+                            fetchNewQuestion();
+                        }, 1000);
+                    }
+                } catch (err) {
+                    showError("Gagal mengirim jawaban.");
+                    btnSubmit.disabled = false;
+                }
+            }
+
+            function showError(msg) {
+                alertSuccess.style.display = "none";
+                alertError.textContent = msg;
+                alertError.style.display = "block";
+            }
+
+            function showSuccess(msg, flag) {
+                alertError.style.display = "none";
+                successMsg.textContent = msg;
+                flagBox.textContent = flag;
+                alertSuccess.style.display = "block";
+            }
+
+            function hideAlerts() {
+                alertError.style.display = "none";
+                alertSuccess.style.display = "none";
+            }
+
+            window.addEventListener("DOMContentLoaded", () => {
+                fetchNewQuestion();
+            });
+        </script>
+    </body>
+</html>
