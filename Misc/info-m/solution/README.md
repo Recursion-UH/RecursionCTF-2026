@@ -72,14 +72,14 @@
 
 ### Part 4: Instagram OSINT (KoN 1)
 1. Peserta mengikuti petunjuk penutup dari terminal prasasti untuk mencari akun Instagram komunitas maimai Makassar (`nainai.mks`).
-2. Membuka postingan dokumentasi **King of Performai 1 (KoN 1)**.
+2. Membuka postingan dokumentasi **King of Nainai 1 (KoN 1)**.
 3. Mencari akun panitia yang meninggalkan komentar di postingan tersebut, lalu membuka profil akunnya untuk melihat **Bio**:
    **Fragment 4:** `Makasih-Telah-Mampir_`
 
 ---
 
 ### Part 5: Instagram OSINT (KoN 2)
-1. Peserta menuju ke postingan dokumentasi **King of Performai 2 (KoN 2)**.
+1. Peserta menuju ke postingan dokumentasi **King of Nainai 2 (KoN 2)**.
 2. Mencari akun target yang telah berkomentar di postingan tersebut dan mencatat **Komentar** dari suatu akun:
    **Fragment 5:** `LuvThisGameAndTheCommunity}`
 
