@@ -16,7 +16,7 @@ Medium
 `OSINT`, `Steganography`
 
 ## Flag
-RECURSION{Ranku_Turipuru-S-Purasu_Clear!_New_Rekoodo_Makasih-Telah-Mampir_LuvThisGameAndTheCommunity}
+`RECURSION{Ranku_Turipuru-S-Purasu_Clear!_New_Rekoodo_Makasih-Telah-Mampir_LuvThisGameAndTheCommunity}`
 
 ## Deployment
 Challenge ini menggunakan kontainer Docker untuk menjalankan service Netcat (prasasti interaktif).
