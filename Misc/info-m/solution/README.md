@@ -17,7 +17,7 @@
 | **Part 2** | `bekas-peninggalan2.jpg` (Steghide + stegseek) | `Turipuru-S-Purasu_` |
 | **Part 3** | Netcat Terminal Prasasti (`server.py` + what3words) | `Clear!_New_Rekoodo_` |
 | **Part 4** | Instagram KoN 1 Comment Account Bio | `Makasih-Telah-Mampir_` |
-| **Part 5** | Instagram KoN 2 Comment Account Username | `LuvThisGameAndTheCommunity}` |
+| **Part 5** | Instagram KoN 2 Comment | `LuvThisGameAndTheCommunity}` |
 
 ---
 
