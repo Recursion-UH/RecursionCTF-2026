@@ -57,6 +57,7 @@
    - **M** (Mall Ratu Indah) &rarr; Koordinat what3words: `bergegas.tanjung.sisipan`
    - **T** (Trans Studio Mall Makassar) &rarr; Koordinat what3words: `bersorak.gepeng.kompresor`
    - **N** (Nipah Mall) &rarr; Koordinat what3words: `bikin.menerima.berguna`
+
 `note: tinggal cari mall-nya berdasarkan nama di kolom pencarian what3words :)`
 
 2. Peserta menghubungkan terminal ke *service* Netcat:
